@@ -23,8 +23,8 @@ versions/*/config/
 versions/*/oneconfig/
 versions/*/PolyPlus/
 versions/*/Frost Launcher/
-Frost Launcher/
-PolyPlus/
+/Frost Launcher/
+/PolyPlus/
 versions/*/mods/
 versions/*/.fabric/
 versions/*/.lwjgl/
