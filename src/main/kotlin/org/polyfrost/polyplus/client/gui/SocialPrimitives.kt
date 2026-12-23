@@ -16,16 +16,20 @@ import androidx.compose.ui.unit.Dp
 import org.polyfrost.oneconfig.api.ui.v1.ExperimentalOneConfigUiApi
 import org.polyfrost.design.ui.ExperimentalDesignUiApi
 import org.polyfrost.design.ui.theme.PolyTheme
+import org.polyfrost.polyplus.client.frost.FrostSocialService
 import java.util.UUID
 
 @Composable
 internal fun SocialAvatar(playerId: String, size: Dp, modifier: Modifier = Modifier) {
     val uuid = remember(playerId) { parsePlayerUuid(playerId) }
+    val name = remember(playerId) {
+        if (uuid != null) null else playerId
+    }
     PlayerFace(
         playerId = uuid,
         size = size,
         modifier = modifier,
-        name = if (uuid == null) playerId else null,
+        name = name,
         shape = PolyTheme.shape(size / 4),
         contentDescription = null,
     )

@@ -6,7 +6,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import org.apache.logging.log4j.LogManager
 import org.polyfrost.polyplus.client.PolyPlusClient
-import org.polyfrost.polyplus.client.network.http.PlayersApi
+import org.polyfrost.polyplus.client.frost.FrostSocialService
 import org.polyfrost.polyplus.client.network.http.isSignInBlocked
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -30,6 +30,11 @@ object PlayerNamesRepository {
     private val _names = MutableStateFlow<Map<String, String>>(emptyMap())
     val names = _names.asStateFlow()
 
+    fun seed(resolved: Map<String, String>) {
+        if (resolved.isEmpty()) return
+        _names.update { it + resolved }
+    }
+
     fun resolve(ids: Collection<String>) = PolyPlusClient.SCOPE.launch {
         val toFetch = lock.withLock {
             val missing = ids.filter { it !in _names.value && it !in inFlight }
@@ -38,7 +43,7 @@ object PlayerNamesRepository {
         }
         if (toFetch.isEmpty()) return@launch
 
-        PlayersApi.resolve(toFetch)
+        FrostSocialService.resolveNames(toFetch)
             .onSuccess { resolved ->
                 _names.update { current ->
                     val merged = current + resolved

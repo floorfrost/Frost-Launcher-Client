@@ -61,24 +61,24 @@ data class ServiceStatus(
     fun summary(): String {
         val names = affected.joinToString(", ")
         return when {
-            maintenance && names.isNotEmpty() -> "OneClient maintenance on $names"
-            maintenance -> "OneClient services are under maintenance"
-            names.isNotEmpty() -> "OneClient services with problems: $names"
-            else -> "Some OneClient services have problems"
+            maintenance && names.isNotEmpty() -> "Frost Launcher maintenance on $names"
+            maintenance -> "Frost Launcher services are under maintenance"
+            names.isNotEmpty() -> "Frost Launcher services with problems: $names"
+            else -> "Some Frost Launcher services have problems"
         }
     }
 }
 
 object StatusPage {
-    const val PAGE_URL = "https://status.polyfrost.org"
+    const val PAGE_URL = "https://github.com/floorfrost/Frost-Launcher-Client"
     const val OPERATIONAL = "operational"
     const val MAINTENANCE = "maintenance"
 
     private const val FEED_URL = "https://status.polyfrost.org/index.json"
     private const val POLL_INTERVAL_MS = 5 * 60 * 1000L
     private const val RESOURCE_TYPE = "status_page_resource"
-    private const val BACKEND_SERVICE = "Poly+"
-    private const val TITLE = "PolyPlus"
+    private const val BACKEND_SERVICE = "Frost"
+    private const val TITLE = "Frost Launcher"
 
     private val LOGGER = LogManager.getLogger("PolyPlus/Status")
 
@@ -90,13 +90,8 @@ object StatusPage {
     private var notifiedAnnouncement: String? = null
 
     fun start() {
-        if (poller?.isActive == true) return
-        poller = PolyPlusClient.SCOPE.launch(Dispatchers.IO) {
-            while (isActive) {
-                if (PrivacyConsent.allowsOnlineServices()) poll()
-                delay(POLL_INTERVAL_MS)
-            }
-        }
+        // Upstream Polyfrost status polling is disabled in Frost Launcher Client.
+        return
     }
 
     fun disconnectHint(): String =
@@ -133,7 +128,7 @@ object StatusPage {
         if (stateChanged) notifiedState = current.state
 
         when {
-            stateChanged && current.operational -> notify { Notifications.success(TITLE, "All OneClient services are working again.") }
+            stateChanged && current.operational -> notify { Notifications.success(TITLE, "All Frost Launcher services are working again.") }
             stateChanged -> {
                 val message = listOfNotNull("${current.summary()}.", announcement).joinToString(" ")
                 notify {

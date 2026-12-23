@@ -310,17 +310,14 @@ private fun FriendsPanel(friends: List<OnlineFriend>, availability: SocialAvaila
             }
             SocialAvailability.SignedOut -> {
                 EmptyState(
-                    if (signInPaused) I18n.get("polyplus.signIn.limited.title") else "Not signed in",
+                    if (signInPaused) I18n.get("polyplus.signIn.limited.title") else "Frost Social",
                     body,
-                    if (signInPaused) I18n.get("polyplus.signIn.limited") else "Friends need a signed-in Minecraft account and a connection to OneClient.",
+                    if (signInPaused) I18n.get("polyplus.signIn.limited") else "Sign in with your Frost Launcher account in Social to see which friends are online.",
                 ) {
                     TextButton(
-                        text = "Try again",
+                        text = "Refresh",
                         icon = LobbyIcons.REFRESH,
-                        onClick = {
-                            PolyConnection.reconnect()
-                            FriendsRepository.refreshAll()
-                        },
+                        onClick = { FriendsRepository.refreshAll() },
                         style = ControlStyle.Primary,
                         size = ControlSize.Large,
                     )

@@ -95,7 +95,6 @@ import org.polyfrost.polyplus.client.network.http.responses.CosmeticType
 
 private const val GRID_COLUMNS = 3
 private const val DOUBLE_CLICK_MS = 400L
-private const val GET_MORE_KEY = "get-more"
 private val TileGap = 8.dp
 private val TileRadius = 12.dp
 internal val OutlineOnHover = ControlIndication(hoverAlpha = 0f, hoverBorder = true)
@@ -116,7 +115,6 @@ internal class PickerModel(
     val onPickVariant: (CosmeticUiItem, Int) -> Unit,
     val onApply: () -> Unit,
     val onClose: () -> Unit,
-    val onMarketplace: (() -> Unit)?,
     val aura: AuraChoice?,
     val status: String? = null,
     val picksToWheel: Boolean = false,
@@ -204,21 +202,16 @@ internal fun SlotPicker(model: PickerModel, modifier: Modifier = Modifier) {
 
     fun move(delta: Int, controller: Boolean): Boolean {
         val list = current.entries.filter { it.matches(filter, query) }
-        val getMore = controller && current.onMarketplace != null
-        val last = if (getMore) list.size else list.lastIndex
+        val last = list.lastIndex
         if (last < 0) return false
         val key = cursor ?: current.selected?.key ?: current.target?.key
-        val from = if (getMore && key == GET_MORE_KEY) list.size else list.indexOfFirst { it.key == key }
+        val from = list.indexOfFirst { it.key == key }
         val raw = from + delta
         val leaves = raw < 0 || (raw > last && from / GRID_COLUMNS == last / GRID_COLUMNS)
         if (controller && from >= 0 && leaves) return false
         val next = if (from < 0) 0 else raw.coerceIn(0, last)
         if (next == from) return false
         scope.revealItem(grid, next)
-        if (next == list.size) {
-            cursor = GET_MORE_KEY
-            return true
-        }
         val entry = list[next]
         cursor = entry.key
         if (!current.picksToWheel) current.onPick(entry)
@@ -227,11 +220,6 @@ internal fun SlotPicker(model: PickerModel, modifier: Modifier = Modifier) {
 
     fun confirm(): Boolean {
         val model = current
-        if (cursor == GET_MORE_KEY) {
-            val open = model.onMarketplace ?: return false
-            open()
-            return true
-        }
         val entry = model.entries.firstOrNull { it.key == cursor }
         if (model.picksToWheel) {
             model.onPick(entry ?: return false)
@@ -289,14 +277,13 @@ internal fun SlotPicker(model: PickerModel, modifier: Modifier = Modifier) {
                     .controllerArrows()
                     .focusable(),
             ) {
-                if (shown.isEmpty() && model.onMarketplace == null) {
+                if (shown.isEmpty()) {
                     NoMatches(Modifier.fillMaxSize())
                 } else {
                     PickerGrid(model, shown, grid, cursor, gridFocused, onTileFocus = { cursor = it.key }) { entry ->
                         cursor = entry.key
                         runCatching { focus.requestFocus() }
                     }
-                    if (shown.isEmpty()) NoMatches(Modifier.fillMaxWidth().padding(top = 140.dp))
                 }
             }
         }
@@ -368,9 +355,6 @@ private fun PickerGrid(
                     onClick = { click(entry) },
                 )
             }
-            model.onMarketplace?.let { open ->
-                item(key = GET_MORE_KEY) { GetMoreTile(gridFocused && cursor == GET_MORE_KEY, open) }
-            }
         }
     }
 }
@@ -425,30 +409,6 @@ private fun EquippedCheck(modifier: Modifier) {
 }
 
 @Composable
-private fun GetMoreTile(highlighted: Boolean, onClick: () -> Unit) {
-    val theme = PolyTheme.current
-    val color = if (highlighted) PolyTheme.accent else theme.textColorSecondary
-    val shape = PolyTheme.shape(TileRadius)
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .aspectRatio(0.8f)
-            .clip(shape)
-            .then(
-                if (highlighted) Modifier.border(1.5.dp, PolyTheme.accent, shape)
-                else Modifier.border(1.dp, theme.textColorSecondary.copy(alpha = 0.25f), shape),
-            )
-            .control("Get more in the Marketplace", onClick, shape = shape, recipe = OutlineOnHover)
-            .padding(6.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically),
-    ) {
-        ThemedIcon("plus", color, 16.dp)
-        Text("Get more", color = color, style = theme.typography.small, textAlign = TextAlign.Center)
-    }
-}
-
-@Composable
 private fun NoMatches(modifier: Modifier) {
     Box(modifier, contentAlignment = Alignment.TopCenter) {
         Text("Nothing matches", color = PolyTheme.current.textColorSecondary, style = PolyTheme.current.typography.small)
@@ -461,10 +421,7 @@ private fun EmptySlot(model: PickerModel, modifier: Modifier) {
     Box(modifier, contentAlignment = Alignment.Center) {
         EmptyState(
             title = "No $name yet",
-            text = "You don't own any $name yet. Find one you like in the Marketplace.",
-            action = model.onMarketplace?.let { open ->
-                { TextButton(text = "Open Marketplace", onClick = open, style = ControlStyle.Primary) }
-            },
+            text = "No $name available right now.",
         )
     }
 }

@@ -73,6 +73,9 @@ import org.polyfrost.polyplus.client.cosmetics.capes.CapeProvider
 import org.polyfrost.polyplus.client.cosmetics.capes.CapeSources
 import org.polyfrost.polyplus.client.cosmetics.capes.CapeTarget
 import org.polyfrost.polyplus.client.cosmetics.capes.CapeTier
+import org.polyfrost.polyplus.client.cosmetics.capes.PolyPlusCapeSource
+import org.polyfrost.polyplus.client.frost.FrostAuthService
+import org.polyfrost.polyplus.client.frost.FrostCosmeticsService
 import org.polyfrost.polyplus.client.gui.lobbyshell.CustomizeKit
 import org.polyfrost.polyplus.client.network.http.responses.CosmeticGroupKey
 import org.polyfrost.polyplus.client.network.http.responses.CosmeticType
@@ -87,7 +90,7 @@ private const val LOBBY_CAPE_COLUMNS = 2
 private val CAPE_CARD_MIN_WIDTH = 160.dp
 private val CAPE_CARD_GAP = 12.dp
 private val ORDER_LIST_MAX_HEIGHT = 320.dp
-private const val POLYPLUS_CONSENT = "PolyPlus capes need online services."
+private const val POLYPLUS_CONSENT = "Frost capes need online services."
 internal const val MOJANG_REJOIN_NOTE = "Others see changes after you rejoin."
 private const val WYNNTILS_NOTE = "Wynntils draws this on Wynncraft."
 private const val OTHER_EMPTY = "No cape from your other cape mods."
@@ -167,13 +170,19 @@ internal fun CapesPage(
 ) {
     val mojangState = MojangCapeService.state
     val revision = CapeOrder.revision
+    val frostVer = FrostCosmeticsService.capeVersion
+    val frostEquipped = FrostCosmeticsService.equippedCapeId
     val otherCape = rememberLocalModCape(CapeProvider.OTHER) != null
-    val entries = remember(items, mojangState, revision, online, otherCape) {
+    var addingCape by remember { mutableStateOf(false) }
+    val entries = remember(items, mojangState, revision, frostVer, frostEquipped, online, otherCape) {
         val owned = items.filter { it.type == CosmeticType.Cape && it.owned }
+        val frostCapes = PolyPlusCapeSource.owned().map { WardrobeEntry.SourceCape(it) }
+        val activeName = frostEquipped?.let { id -> FrostCosmeticsService.capes.firstOrNull { it.id == id }?.name }
+            ?: owned.firstOrNull { it.equipped }?.let { capeName(it) }
         capeEntries(
-            polyPlus = owned.map { WardrobeEntry.Owned(it) },
-            polyPlusEmpty = "You don't own any PolyPlus capes yet.",
-            polyPlusCape = owned.firstOrNull { it.equipped }?.let { capeName(it) },
+            polyPlus = frostCapes + owned.map { WardrobeEntry.Owned(it) },
+            polyPlusEmpty = "No Frost custom capes yet. Click Add cape to upload a PNG or GIF cape.",
+            polyPlusCape = activeName,
             mojangState = mojangState,
             matches = { true },
             online = online,
@@ -183,7 +192,23 @@ internal fun CapesPage(
     BoxWithConstraints(modifier) {
         val columns = ((maxWidth - CustomizeKit.Inset + CAPE_CARD_GAP) / (CAPE_CARD_MIN_WIDTH + CAPE_CARD_GAP)).toInt()
             .coerceAtLeast(LOBBY_CAPE_COLUMNS)
-        Column(Modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (addingCape) {
+                FrostAddCapePanel(
+                    onClose = { addingCape = false },
+                    onStatus = onStatus,
+                    modifier = Modifier.fillMaxWidth().padding(end = CustomizeKit.Inset),
+                    framed = false,
+                )
+                return@Column
+            }
+            Row(
+                Modifier.fillMaxWidth().padding(end = CustomizeKit.Inset),
+                horizontalArrangement = Arrangement.End,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                TextButton("Add cape (PNG/GIF)", "plus", { addingCape = true }, size = ControlSize.Compact, sound = null)
+            }
             WardrobeGrid(
                 entries = entries,
                 state = rememberLazyGridState(),
@@ -312,7 +337,7 @@ private fun sourceName(provider: CapeProvider): String =
 
 private fun whoSees(provider: CapeProvider): String = when (provider) {
     CapeProvider.MOJANG -> "Everyone sees this."
-    CapeProvider.POLYPLUS -> "Players with PolyPlus see this."
+    CapeProvider.POLYPLUS -> "Players with Frost Launcher see this."
     CapeProvider.OTHER -> "Players with that cape mod see this."
     CapeProvider.WYNNTILS -> "Players with Wynntils see this on Wynncraft."
     else -> "Players with ${provider.displayName} see this."
@@ -343,7 +368,7 @@ internal fun CapeSummary(polyPlusCape: String?) {
     var ordering by remember { mutableStateOf(false) }
     val name = when (winner) {
         null -> "No cape is showing"
-        CapeProvider.POLYPLUS -> polyPlusCape ?: "PolyPlus cape"
+        CapeProvider.POLYPLUS -> polyPlusCape ?: "Frost cape"
         CapeProvider.MOJANG -> (MojangCapeService.state as? MojangCapeState.Loaded)?.capes?.firstOrNull { it.active }?.name ?: "Minecraft cape"
         CapeProvider.OTHER -> otherName
         else -> modCapeName(winner)
@@ -351,7 +376,7 @@ internal fun CapeSummary(polyPlusCape: String?) {
     val detail = when {
         winner == null -> "Equip a cape below, or check your cape order."
         winner != CapeProvider.POLYPLUS && polyPlusCape != null && !CapeOrder.isEnabled(CapeProvider.POLYPLUS) ->
-            "${whoSees(winner)} Players with PolyPlus still see your PolyPlus cape."
+            "${whoSees(winner)} Players with Frost Launcher still see your Frost cape."
         else -> whoSees(winner)
     }
     Row(
@@ -391,7 +416,11 @@ internal fun CapeProviderHeading(provider: CapeProvider, hasCape: Boolean, onlin
     val editor = capeEditor(provider)
     val status = when {
         !enabled -> "Off in cape order"
-        provider == CapeProvider.POLYPLUS -> if (online) "Signed in" else "Online services off"
+        provider == CapeProvider.POLYPLUS -> when {
+            !online -> "Online services off"
+            FrostAuthService.isSignedIn -> "Cloud synced"
+            else -> "Local capes"
+        }
         provider == CapeProvider.MOJANG -> when (MojangCapeService.state) {
             is MojangCapeState.Loaded -> "Signed in"
             is MojangCapeState.Unavailable -> "Unavailable"
@@ -401,7 +430,7 @@ internal fun CapeProviderHeading(provider: CapeProvider, hasCape: Boolean, onlin
         else -> "Installed"
     }
     val hint = when {
-        !enabled && provider == CapeProvider.MOJANG -> "Off in your cape order. Players without PolyPlus still see it."
+        !enabled && provider == CapeProvider.MOJANG -> "Off in your cape order. Players without Frost Launcher still see it."
         !enabled -> "Off in your cape order, so you won't see these capes."
         provider == CapeProvider.COSMETICA && !CosmeticaCapeSource.signedIn() ->
             "Cosmetica isn't signed in, so you can only show or hide its cape here."
@@ -474,7 +503,7 @@ private fun CapeOrderSheet(onDismiss: () -> Unit) {
         scrollBody = false,
     ) {
         Text(
-            "Each player shows the cape from the first provider here that has one. Drag to change the order. PolyPlus always stays on top.",
+            "Each player shows the cape from the first provider here that has one. Drag to change the order. Frost Launcher always stays on top.",
             color = theme.textColorSecondary,
             style = theme.typography.small,
         )

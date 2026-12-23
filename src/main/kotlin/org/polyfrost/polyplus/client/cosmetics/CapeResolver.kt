@@ -12,6 +12,7 @@ import org.polyfrost.polyplus.client.cosmetics.capes.CapeOrder
 import org.polyfrost.polyplus.client.cosmetics.capes.CapeProvider
 import org.polyfrost.polyplus.client.cosmetics.capes.CapeSources
 import org.polyfrost.polyplus.client.cosmetics.capes.CapeTarget
+import org.polyfrost.polyplus.client.frost.FrostCosmeticsService
 import org.polyfrost.polyplus.client.lobby.LobbyScene
 import org.polyfrost.polyplus.client.network.http.responses.BodySlot
 import org.polyfrost.polyplus.client.utils.ClientPlatform
@@ -48,7 +49,8 @@ object CapeResolver {
 
     fun register() {
         eventHandler<TickEvent.End> {
-            if (++ticks >= REFRESH_TICKS) {
+            val animated = FrostCosmeticsService.hasActiveAnimatedCape()
+            if (animated || ++ticks >= REFRESH_TICKS) {
                 ticks = 0
                 invalidate()
             }
@@ -113,7 +115,8 @@ object CapeResolver {
     }
 
     private fun localPolyPlusCape(playerId: UUID): Boolean =
-        CosmeticCatalog.localEquipped().cape != null && PolyPlusCosmeticsConfig.isVisible(BodySlot.Cape, playerId)
+        FrostCosmeticsService.capeTextureFor(runCatching { ClientPlatform.localPlayerName() }.getOrNull()) != null ||
+            CosmeticCatalog.localEquipped().cape != null && PolyPlusCosmeticsConfig.isVisible(BodySlot.Cape, playerId)
 
     private fun localMojangCape(): Boolean? {
         if (MojangCapeService.isLoaded()) return MojangCapeService.activeCape() != null
@@ -241,7 +244,9 @@ class PlayerSkinCache(val capes: CapeCache = CapeCache()) : VanillaCapeLookup {
 
     fun apply(playerId: UUID, profile: GameProfile, original: PlayerSkin): PlayerSkin {
         val caped = cape(playerId, profile, original)
-        val skin = LocalSkinOverride.forPlayer(playerId)?.takeIf { MojangSkinService.isStaleLocalSkin(playerId, bodyId(original)) }
+        val frostSkin = FrostCosmeticsService.skinForPlayer(playerId, profile.name)
+        val skin = frostSkin
+            ?: LocalSkinOverride.forPlayer(playerId)?.takeIf { MojangSkinService.isStaleLocalSkin(playerId, bodyId(original)) }
             ?: return caped
         val hit = last
         if (hit != null && hit.caped === caped && hit.skin == skin) return hit.result

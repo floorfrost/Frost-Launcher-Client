@@ -47,12 +47,11 @@ import kotlinx.coroutines.launch
 import org.polyfrost.design.ui.components.selectableRow
 import org.polyfrost.design.ui.components.themedSurface
 import org.polyfrost.design.ui.theme.PolyTheme
-import org.polyfrost.polyplus.client.cosmetics.BundleCatalog
 import org.polyfrost.polyplus.client.cosmetics.CosmeticCatalog
 import org.polyfrost.polyplus.client.cosmetics.CosmeticEquipment
 import org.polyfrost.polyplus.client.cosmetics.MojangCape
-import org.polyfrost.polyplus.client.cosmetics.FeaturedBundle
 import org.polyfrost.polyplus.client.cosmetics.MojangCapeService
+import org.polyfrost.polyplus.client.gui.FrostAccountBanner
 import org.polyfrost.polyplus.client.gui.ThemedIcon
 import org.polyfrost.polyplus.client.gui.lobbyshell.CustomizeKit
 import org.polyfrost.polyplus.client.gui.lobbyshell.LobbyIcons
@@ -67,36 +66,21 @@ import org.polyfrost.polyplus.client.gui.rememberRemoteImage
 import org.polyfrost.polyplus.client.gui.wardrobe.BACK_YAW_DEG
 import org.polyfrost.polyplus.client.gui.wardrobe.CosmeticUiItem
 import org.polyfrost.polyplus.client.gui.wardrobe.OutfitSwitcher
-import org.polyfrost.polyplus.client.gui.wardrobe.PriceLabel
 import org.polyfrost.polyplus.client.gui.wardrobe.createOutfitFromCurrent
-import org.polyfrost.polyplus.client.network.http.responses.BundleInfo
 import org.polyfrost.polyplus.client.network.http.responses.CosmeticType
 import org.polyfrost.design.ui.components.Text
 
 private const val MOJANG_CAPE_SCALE = 0.68f
-private const val OFFER_COUNT = 2
 internal val RailWidth = 232.dp
 private val SlotRowHeight = 40.dp
 private val SlotArtSize = 30.dp
 private val RailHeaderHeight = 48.dp
-private val BundleRowHeight = 76.dp
 
 private val MAIN_SLOTS = listOf(
-    CosmeticType.Hat,
     CosmeticType.Cape,
-    CosmeticType.Wings,
-    CosmeticType.Aura,
-    CosmeticType.Pet,
-    CosmeticType.Emote,
 )
 
-private val ACCESSORY_SLOTS = listOf(
-    CosmeticType.Glasses,
-    CosmeticType.Backpack,
-    CosmeticType.Shoulder,
-    CosmeticType.Glove,
-    CosmeticType.Boots,
-)
+private val ACCESSORY_SLOTS = emptyList<CosmeticType>()
 
 internal class RailSlot(val type: CosmeticType, val item: CosmeticUiItem?, val cape: MojangCape?) {
     val name: String? get() = item?.name ?: cape?.name
@@ -251,78 +235,16 @@ internal fun MojangCapeArt(cape: MojangCape, modifier: Modifier) {
     )
 }
 
-private class BundleOffer(val label: String, val name: String, val description: String?, val info: BundleInfo?, val rows: List<CosmeticUiItem>)
-
-private fun bundleOffer(items: List<CosmeticUiItem>, live: FeaturedBundle?): BundleOffer {
-    val unowned = items.filter { !it.owned && it.type != CosmeticType.Emote }
-    fun within(ids: Collection<Int>) = items.filter { item -> !item.owned && item.variants.any { it.id in ids } }.take(OFFER_COUNT)
-    return when {
-        live != null -> BundleOffer("Bundle", live.info.name, live.info.description, live.info, within(live.cosmetics + live.emotes))
-        else -> BundleOffer("Marketplace", "Not in your collection yet", null, null, unowned.take(OFFER_COUNT))
-    }
-}
-
-@Composable
-internal fun SeasonalBundlePanel(items: List<CosmeticUiItem>, onMarketplace: () -> Unit, modifier: Modifier) {
-    val live by produceState<FeaturedBundle?>(null) { value = BundleCatalog.featured() }
-    val offer = remember(items, live) { bundleOffer(items, live) }
-    val secondary = PolyTheme.current.textColorSecondary
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(offer.label, color = secondary, style = PolyTheme.current.typography.small, maxLines = 1, overflow = TextOverflow.Ellipsis, softWrap = false)
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(offer.name, Modifier.weight(1f), style = PolyTheme.current.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, softWrap = false)
-                offer.info?.let { PriceLabel(it.basePrice, it.finalPrice, it.discounted) }
-            }
-            offer.description?.let { Text(it, color = secondary, style = PolyTheme.current.typography.small) }
-        }
-        for (row in offer.rows) {
-            BundleRow(row, Modifier.fillMaxWidth().height(BundleRowHeight))
-        }
-        TextButton(text = "Open Marketplace", onClick = onMarketplace, modifier = Modifier.fillMaxWidth(), style = ControlStyle.Primary, size = ControlSize.Large)
-    }
-}
-
-@Composable
-private fun BundleRow(item: CosmeticUiItem, modifier: Modifier) {
-    val theme = PolyTheme.current
-    Row(
-        modifier.themedSurface(SurfaceKind.Card, PolyTheme.shape(12.dp), glass = false).padding(12.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Box(
-            Modifier
-                .fillMaxHeight()
-                .aspectRatio(1f)
-                .themedSurface(SurfaceKind.Field, PolyTheme.shape(5.dp), glass = false),
-        ) {
-            CosmeticArt(item, item.variants.firstOrNull()?.id, Modifier.fillMaxSize().padding(6.dp))
-        }
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(item.name, style = PolyTheme.current.typography.body.copy(fontWeight = FontWeight.Medium), maxLines = 1, overflow = TextOverflow.Ellipsis, softWrap = false)
-            Text(item.collection, color = theme.textColorSecondary, style = PolyTheme.current.typography.small, maxLines = 1, overflow = TextOverflow.Ellipsis, softWrap = false)
-        }
-    }
-}
-
 @Composable
 internal fun CapesOnlyPanel(onTurnOn: () -> Unit, modifier: Modifier) {
     Column(modifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
         PanelTitle("Minecraft capes only")
-        Text("Cosmetics and outfits need online services. Your Minecraft capes still work.", color = PolyTheme.current.mutedText, style = PolyTheme.current.typography.body)
+        Text("Frost Wardrobe skins and custom capes need online services. Your Minecraft capes still work.", color = PolyTheme.current.mutedText, style = PolyTheme.current.typography.body)
         TextButton(text = "Turn on online services", onClick = onTurnOn, modifier = Modifier.fillMaxWidth(), style = ControlStyle.Primary, size = ControlSize.Large)
     }
 }
 
 @Composable
 internal fun OutfitPanel(onStatus: (String) -> Unit, modifier: Modifier) {
-    Row(
-        modifier.card(14.dp).padding(horizontal = 8.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Box(Modifier.weight(1f)) { OutfitSwitcher(onStatus) }
-        TextButton(text = "Save this look", onClick = { createOutfitFromCurrent(onStatus) }, modifier = Modifier, size = ControlSize.Large)
-    }
+    FrostAccountBanner(modifier = modifier)
 }

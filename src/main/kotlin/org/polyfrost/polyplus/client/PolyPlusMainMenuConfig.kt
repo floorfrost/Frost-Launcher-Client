@@ -25,7 +25,7 @@ private const val MAX_CUSTOM_MAIN_MENU_FPS_LIMIT = 260f
 
 object PolyPlusMainMenuConfig : Config(
     "${PolyPlusConstants.ID}-mainmenu.json",
-    "Main Menu (OneClient)",
+    "Main Menu (Frost Launcher)",
     Category.OTHER,
 ) {
     @Transient
@@ -41,7 +41,7 @@ object PolyPlusMainMenuConfig : Config(
     @Dropdown(
         title = "Main Menu",
         description = "Choose which main menu the game starts on.",
-        options = ["Lobby", "OneClient v1", "Vanilla"],
+        options = ["Lobby", "Frost Classic", "Vanilla"],
     )
     var mainMenu: MainMenuChoice = MainMenuChoice.LOBBY
 
@@ -56,7 +56,7 @@ object PolyPlusMainMenuConfig : Config(
     @JvmStatic
     @Switch(
         title = "Swap Quickplay and Player Preview",
-        description = "Show Quickplay on the right and your player preview on the left in the OneClient v1 main menu.",
+        description = "Show Quickplay on the right and your player preview on the left in the Frost Classic main menu.",
         subcategory = "Elements",
     )
     var swapMainMenuSideColumns = false
@@ -140,8 +140,8 @@ object PolyPlusMainMenuConfig : Config(
     @JvmStatic
     @Dropdown(
         title = "Menu Backdrop",
-        description = "Choose what appears behind the OneClient v1 main menu.",
-        options = ["PolyPlus", "Minecraft Panorama", "Vanilla Panorama"],
+        description = "Choose what appears behind the Frost Classic main menu.",
+        options = ["Frost", "Minecraft Panorama", "Vanilla Panorama"],
         subcategory = "Background",
     )
     var mainMenuBackground: MainMenuBackground = MainMenuBackground.PANORAMA
@@ -149,7 +149,7 @@ object PolyPlusMainMenuConfig : Config(
     @JvmStatic
     @Switch(
         title = "Custom Panorama",
-        description = "Use the PolyPlus panorama instead of the vanilla Minecraft one.",
+        description = "Use the Frost Launcher panorama instead of the vanilla Minecraft one.",
         subcategory = "Background",
     )
     var customPanorama = true

@@ -22,7 +22,7 @@ import kotlin.math.roundToInt
 
 object PolyPlusLobbyConfig : Config(
     "${PolyPlusConstants.ID}-lobby.json",
-    "Lobby (OneClient)",
+    "Lobby (Frost Launcher)",
     Category.OTHER,
 ) {
     @Transient

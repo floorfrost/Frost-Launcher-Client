@@ -27,6 +27,8 @@ import org.polyfrost.polyplus.client.cosmetics.CosmeticCatalog
 import org.polyfrost.polyplus.client.cosmetics.CosmeticLoadProgress
 import org.polyfrost.polyplus.client.cosmetics.CosmeticService
 import org.polyfrost.polyplus.client.cosmetics.CosmeticSync
+import org.polyfrost.polyplus.client.frost.FrostAuthService
+import org.polyfrost.polyplus.client.frost.FrostCosmeticsService
 import org.polyfrost.polyplus.client.cosmetics.moments.Moments
 import org.polyfrost.polyplus.client.cosmetics.sets.DiscoveredBonuses
 import org.polyfrost.polyplus.client.featured.FeaturedServers
@@ -256,29 +258,8 @@ object PolyPlusClient {
         step("pause menu panel") { PauseMenuPanel.register() }
         step("pause media") { PauseMediaHold.initialize() }
 
-        step("websocket") {
-            PolyConnection.initialize {
-                LOGGER.info("Connected to PolyPlus WebSocket server.")
-
-                SCOPE.launch {
-                    PolyConnection.sendPacket(ServerboundPacket.GetActiveCosmetics(ClientPlatform.localPlayerUuid().toString()))
-                    CosmeticSync.syncPetPreferences()
-                    //? if >= 1.21.1 || = 1.8.9
-                    CosmeticSync.resubscribeVisiblePlayers()
-                    if (Minecraft.getInstance().player != null) {
-                        refreshCosmetics()
-                    }
-
-                    FriendsRepository.refreshAll()
-                    GroupsRepository.refreshGroups()
-                    // GlobalChatRepository.refreshHistory() // Global chat is disabled for now.
-                    SessionsRepository.refreshIncoming()
-                    PartyRepository.refresh()
-                    DiscordLink.refresh()
-                }
-            }
-        }
-
+        step("frost auth") { FrostAuthService.initialize() }
+        step("frost cosmetics") { FrostCosmeticsService.initialize() }
         step("session accounts") { SessionAccounts.capture() }
         step("play sessions") { PlaySessions.initialize() }
 
@@ -292,21 +273,10 @@ object PolyPlusClient {
     // Full reset of auth caches and API data
     fun refresh() {
         if (!PrivacyConsent.allowsOnlineServices()) return
-        LOGGER.info("Refreshing PolyPlus Client...")
+        LOGGER.info("Refreshing Frost Launcher Client...")
 
         SCOPE.launch {
-            runSuspendCatching { PolyAuthorization.reset() }
-
-            runCatching {
-                CosmeticCatalog.reset()
-                CosmeticAssetCache.reset()
-            }
-            runCatching { DiscoveredBonuses.syncAccount() }
-
-            runCatching { PolyConnection.reconnect() }
-            runCatching { P2PSessionManager.reconnect() }
             runCatching { FeaturedServers.refresh(force = true) }
-
             refreshCosmeticsInternal()
         }
     }
@@ -332,33 +302,18 @@ object PolyPlusClient {
     // Covers a command running before the join refresh finishes
     fun refreshCosmeticsIfNeeded() {
         if (!PrivacyConsent.allowsOnlineServices()) return
-        if (CosmeticCatalog.ownedIds().isNotEmpty() || CosmeticCatalog.allDefinitions().isNotEmpty()) {
-            CosmeticLoadProgress.markLoaded()
-            return
-        }
+        if (CosmeticLoadProgress.isReady) return
         refreshCosmetics()
     }
 
     private suspend fun refreshCosmeticsInternal() {
-        LOGGER.info("Refreshing cosmetics catalog and player data...")
+        LOGGER.info("Refreshing Frost Wardrobe skins and capes...")
         CosmeticLoadProgress.beginRefresh()
-
         try {
-            runSuspendCatching { CosmeticCatalog.refreshCatalog() }
-                .onFailure { LOGGER.error("Cosmetic catalog refresh failed", it) }
-            runSuspendCatching { CosmeticCatalog.refreshPlayer().getOrThrow() }
-                .onFailure { if (!it.isSignInBlocked()) LOGGER.error("Player cosmetics refresh failed", it) }
-            //? if >= 1.21.1 {
-            runSuspendCatching { CosmeticService.syncLocalActive() }
-                .onFailure { LOGGER.error("Local active cosmetics sync failed", it) }
-            //?} else {
-            /*CosmeticCatalog.applyRemoteEquipped(ClientPlatform.localPlayerUuid(), CosmeticCatalog.localEquipped().equipped)
-            runCatching { CosmeticSync.applyLocalActiveFromCatalog() }
-                .onFailure { LOGGER.error("Local active cosmetics apply failed", it) }
-            CosmeticService.syncLocalPalettes()
-            *///?}
+            runSuspendCatching { FrostCosmeticsService.refreshAll() }
+                .onFailure { LOGGER.warn("Frost Wardrobe refresh failed", it) }
         } finally {
-            CosmeticLoadProgress.onMetadataComplete()
+            CosmeticLoadProgress.markLoaded()
         }
     }
 }

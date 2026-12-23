@@ -24,15 +24,14 @@ import net.minecraft.client.resources.language.I18n
 import org.polyfrost.design.ui.components.ControlSize
 import org.polyfrost.design.ui.components.ControlStyle
 import org.polyfrost.design.ui.components.TextButton
+import org.polyfrost.polyplus.client.frost.FrostAuthService
+import org.polyfrost.polyplus.client.gui.FrostAccountSignInCard
 import org.polyfrost.polyplus.client.gui.SocialToastHost
 import org.polyfrost.polyplus.client.gui.lobbyshell.ConsentStep
 import org.polyfrost.polyplus.client.gui.lobbyshell.ConsentWidth
-import org.polyfrost.polyplus.client.gui.lobbyshell.LobbyIcons
 import org.polyfrost.polyplus.client.gui.lobbyshell.LobbyLayout
 import org.polyfrost.polyplus.client.gui.lobbyshell.PageScrim
 import org.polyfrost.polyplus.client.gui.lobbyshell.centerColumn
-import org.polyfrost.polyplus.client.network.http.PolyAuthorization
-import org.polyfrost.polyplus.client.network.websocket.PolyConnection
 import org.polyfrost.polyplus.privacy.PrivacyConsent
 import org.polyfrost.design.ui.components.EmptyState
 import org.polyfrost.design.ui.components.LoadState
@@ -40,23 +39,20 @@ import org.polyfrost.design.ui.components.ToastDefaults
 
 internal enum class SocialAvailability { Ready, Connecting, SignedOut, Declined }
 
-private const val CONNECT_GRACE_MILLIS = 4000L
-private const val POLL_MILLIS = 500L
+private const val POLL_MILLIS = 300L
 
-private fun liveAvailability(deadline: Long): SocialAvailability = when {
+private fun liveAvailability(): SocialAvailability = when {
     !PrivacyConsent.allowsOnlineServices() -> SocialAvailability.Declined
-    PolyConnection.isConnected -> SocialAvailability.Ready
-    System.currentTimeMillis() < deadline -> SocialAvailability.Connecting
+    FrostAuthService.initializing -> SocialAvailability.Connecting
+    FrostAuthService.isSignedIn -> SocialAvailability.Ready
     else -> SocialAvailability.SignedOut
 }
 
 @Composable
 internal fun rememberAvailability(): SocialAvailability {
-    val availability by produceState(liveAvailability(System.currentTimeMillis() + CONNECT_GRACE_MILLIS)) {
-        var deadline = System.currentTimeMillis() + CONNECT_GRACE_MILLIS
+    val availability by produceState(liveAvailability()) {
         while (true) {
-            value = liveAvailability(deadline)
-            if (value == SocialAvailability.Ready || value == SocialAvailability.Declined) deadline = System.currentTimeMillis() + CONNECT_GRACE_MILLIS
+            value = liveAvailability()
             delay(POLL_MILLIS)
         }
     }
@@ -64,15 +60,7 @@ internal fun rememberAvailability(): SocialAvailability {
 }
 
 @Composable
-internal fun rememberSignInPaused(): Boolean {
-    val paused by produceState(PolyAuthorization.isMojangLimited()) {
-        while (true) {
-            value = PolyAuthorization.isMojangLimited()
-            delay(POLL_MILLIS)
-        }
-    }
-    return paused
-}
+internal fun rememberSignInPaused(): Boolean = false
 
 @Composable
 internal fun rememberSocialPageState(): SocialPageState {
@@ -106,35 +94,14 @@ internal fun SocialPage(onBack: () -> Unit) {
 
 @Composable
 internal fun BlockedMessage(availability: SocialAvailability, source: SocialSource, onBack: () -> Unit, modifier: Modifier) {
-    val signInPaused = rememberSignInPaused()
     Box(modifier, contentAlignment = Alignment.Center) {
         when (availability) {
             SocialAvailability.Declined -> ConsentStep("Friends, messages and hosted worlds need online services.", Modifier.width(ConsentWidth), onBack) { }
-            SocialAvailability.SignedOut -> EmptyState(
-                if (signInPaused) I18n.get("polyplus.signIn.limited.title") else "Not signed in",
-                Modifier.width(ConsentWidth).socialSurface(),
-                text = if (signInPaused) {
-                    I18n.get("polyplus.signIn.limited")
-                } else {
-                    "Friends, messages and hosted worlds need a signed-in Minecraft account and a connection to OneClient."
-                },
-            ) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    TextButton(text = "Back", onClick = onBack, modifier = Modifier, size = ControlSize.Large)
-                    TextButton(
-                        text = "Try again",
-                        icon = LobbyIcons.REFRESH,
-                        onClick = {
-                            PolyConnection.reconnect()
-                            source.refresh()
-                        },
-                        modifier = Modifier,
-                        style = ControlStyle.Primary,
-                        enabled = true,
-                        size = ControlSize.Large,
-                    )
-                }
-            }
+            SocialAvailability.SignedOut -> FrostAccountSignInCard(
+                title = "Frost Social",
+                subtitle = "Sign in with your Frost Launcher account to view friends, chat, and invites.",
+                onBack = onBack,
+            )
             else -> EmptyState("Connecting", Modifier.width(ConsentWidth).socialSurface(), state = LoadState.Loading)
         }
     }

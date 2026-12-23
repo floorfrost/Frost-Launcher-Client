@@ -100,7 +100,7 @@ internal fun checkoutFailureMessage(error: Throwable): String =
 internal fun wardrobeFailure(error: Throwable, action: String): String {
     LOGGER.warn("Couldn't {}: {}: {}", action, error.javaClass.simpleName, error.message?.replace(URL_QUERY, ""))
     return when (error) {
-        is OnlineServicesDisabledException -> "Accept the Terms of Service and Privacy Policy under Privacy in the PolyPlus settings."
+        is OnlineServicesDisabledException -> "Enable online services in Frost Launcher settings."
         is CosmeticService.SkinModelUnknown -> "Your skin is still loading. Try again in a moment."
         is ColorSaveException -> error.message ?: "Couldn't $action. Try again later."
         else -> "Couldn't $action. Try again later."
@@ -133,11 +133,11 @@ internal fun selectedVariantId(item: CosmeticUiItem, picks: Map<CosmeticGroupKey
     picks[item.key]?.takeIf { id -> item.variants.any { it.id == id } } ?: item.equippedVariantId ?: item.variants.firstOrNull()?.id
 
 internal enum class WardrobeSection(val label: String, val icon: String) {
-    Featured("Featured", "star-filled"),
-    Outfits("Outfits", "profiles"),
     Skins("Skins", "paintbrush"),
+    Capes("Capes", "assets/polyplus/ico/stars.svg"),
+    Outfits("Outfits", "profiles"),
+    Cosmetics("Cosmetics", "user-01"),
     Emotes("Emotes", "lightning-01"),
-    Cosmetics("Cosmetics", "assets/polyplus/ico/stars.svg"),
 }
 
 internal enum class WardrobeSort(val label: String) {

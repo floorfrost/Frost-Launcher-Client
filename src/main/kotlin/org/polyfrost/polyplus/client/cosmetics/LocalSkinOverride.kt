@@ -1,6 +1,8 @@
 package org.polyfrost.polyplus.client.cosmetics
 
+import org.polyfrost.polyplus.client.frost.FrostCosmeticsService
 import org.polyfrost.polyplus.client.gui.preview.PreviewSkin
+import org.polyfrost.polyplus.client.utils.ClientPlatform
 import java.util.UUID
 
 //? if >= 1.21.10 {
@@ -13,7 +15,15 @@ import net.minecraft.world.entity.player.PlayerSkin
 
 object LocalSkinOverride {
     @JvmStatic
-    fun forPlayer(playerId: UUID): PreviewSkin? = MojangSkinService.localPreviewSkin(playerId)
+    fun forPlayer(playerId: UUID): PreviewSkin? {
+        val localUuid = runCatching { ClientPlatform.localPlayerUuid() }.getOrNull()
+        val name = if (playerId == localUuid) runCatching { ClientPlatform.localPlayerName() }.getOrNull() else null
+        return forPlayer(playerId, name)
+    }
+
+    @JvmStatic
+    fun forPlayer(playerId: UUID, playerName: String?): PreviewSkin? =
+        FrostCosmeticsService.skinForPlayer(playerId, playerName) ?: MojangSkinService.localPreviewSkin(playerId)
 
     //? if >= 1.21.10 {
     @JvmStatic

@@ -3,6 +3,7 @@
 package org.polyfrost.polyplus.client.gui.wardrobe
 
 import org.polyfrost.design.ui.ExperimentalDesignUiApi
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -102,6 +103,7 @@ import org.polyfrost.polyplus.client.cosmetics.CosmeticSwatches
 import org.polyfrost.polyplus.client.cosmetics.MojangCape
 import org.polyfrost.polyplus.client.cosmetics.MojangCapeService
 import org.polyfrost.polyplus.client.cosmetics.SwatchArt
+import org.polyfrost.polyplus.client.frost.FrostCosmeticsService
 import org.polyfrost.polyplus.client.social.DiscordLink
 import org.polyfrost.polyplus.client.cosmetics.capes.CapeOrder
 import org.polyfrost.polyplus.client.cosmetics.capes.CapeProvider
@@ -225,6 +227,7 @@ internal fun WardrobeGrid(
                     is WardrobeEntry.SourceCape -> {
                         val cape = entry.cape
                         val toggle = { toggleSourceCape(cape, onStatus) }
+                        val canDelete = cape.provider == CapeProvider.POLYPLUS && cape.id.startsWith("frost:")
                         WardrobeCard(
                             name = cape.name,
                             detail = {},
@@ -234,12 +237,27 @@ internal fun WardrobeGrid(
                             selected = false,
                             onClick = {},
                             onDoubleClick = { if (!cape.equipped) toggle() },
-                            menu = listOf(MenuAction(if (cape.equipped) "Unequip" else "Equip", toggle)),
+                            menu = buildList {
+                                add(MenuAction(if (cape.equipped) "Unequip" else "Equip", toggle))
+                                if (canDelete) {
+                                    add(
+                                        MenuAction("Delete", {
+                                            val rawId = cape.id.removePrefix("frost:")
+                                            val target = FrostCosmeticsService.capes.firstOrNull { it.id == rawId }
+                                            if (target != null) {
+                                                org.polyfrost.polyplus.client.PolyPlusClient.SCOPE.launch {
+                                                    FrostCosmeticsService.deleteCape(target)
+                                                }
+                                            }
+                                        }),
+                                    )
+                                }
+                            },
                         ) { modifier, _ ->
                             val source = remember(cape.texture) {
                                 cape.texture?.let { PlayerPreviewSource.Override(CosmeticEquipment(), mojangCape = it, rawCape = true) }
                             }
-                            CosmeticThumbnail(source, CosmeticType.Cape, "source-cape-${cape.provider.id}-${cape.id}", modifier, checker = false)
+                            CosmeticThumbnail(source, CosmeticType.Cape, "source-cape-${cape.provider.id}-${cape.id}", modifier, checker = false, animate = true)
                         }
                     }
                     is WardrobeEntry.Note -> if (entry.id == CONSENT_NOTE_ID) ConsentNote(entry.text, onConsent) else CapeSectionNote(entry.text)
@@ -956,7 +974,7 @@ private fun LibraryIntro(note: String, action: String?, onAction: () -> Unit) {
 private fun ConsentNote(text: String, onConsent: () -> Unit) {
     var open by remember { mutableStateOf(false) }
     if (open) {
-        ConsentStep("PolyPlus capes and cosmetics need online services.", Modifier.fillMaxWidth(), { open = false }) {
+        ConsentStep("Frost capes and skins need online services.", Modifier.fillMaxWidth(), { open = false }) {
             open = false
             onConsent()
         }

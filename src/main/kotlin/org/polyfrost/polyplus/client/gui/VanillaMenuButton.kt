@@ -104,7 +104,7 @@ object VanillaMenuButton {
 
     private fun optionsButton(screenWidth: Int): Button =
         Button.builder(PolyPlusBadge.badgeIcon) { PolyPlusOneConfigIntegration.openOneClientSettings() }
-            .tooltip(Tooltip.create(Component.translatableWithFallback("polyplus.options.oneclient", "OneClient settings")))
+            .tooltip(Tooltip.create(Component.translatableWithFallback("polyplus.options.oneclient", "Frost Launcher settings")))
             .bounds(screenWidth - SIZE - MARGIN, MARGIN, SIZE, SIZE)
             .build()
 
@@ -129,7 +129,7 @@ object VanillaMenuButton {
     @JvmStatic
     fun legacyButtons(screenWidth: Int): List<ButtonWidget> =
         if (MainMenuReplacement.replacesTitleScreen()) emptyList()
-        else listOf(ButtonWidget(LEGACY_BUTTON_ID, screenWidth - SIZE - MARGIN, MARGIN, SIZE, SIZE, "OC").also { it.active = !MainMenuReplacement.lobbyUnavailable() })
+        else listOf(ButtonWidget(LEGACY_BUTTON_ID, screenWidth - SIZE - MARGIN, MARGIN, SIZE, SIZE, "FL").also { it.active = !MainMenuReplacement.lobbyUnavailable() })
 
     @JvmStatic
     fun onLegacyButton(id: Int): Boolean {
@@ -142,7 +142,7 @@ object VanillaMenuButton {
 
     @JvmStatic
     fun legacyOptionsButton(screenWidth: Int): ButtonWidget =
-        ButtonWidget(LEGACY_OPTIONS_BUTTON_ID, screenWidth - SIZE - MARGIN, MARGIN, SIZE, SIZE, "OC")
+        ButtonWidget(LEGACY_OPTIONS_BUTTON_ID, screenWidth - SIZE - MARGIN, MARGIN, SIZE, SIZE, "FL")
 
     @JvmStatic
     fun onLegacyOptionsButton(id: Int): Boolean {

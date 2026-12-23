@@ -6,6 +6,7 @@
     "icon": "icon.png",
     "description": "${mod_description}",
     "authors": [
+        "Frost Launcher",
         "Polyfrost"
     ],
     "environment": "client",

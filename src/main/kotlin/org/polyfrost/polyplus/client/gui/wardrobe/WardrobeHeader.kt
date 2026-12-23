@@ -44,18 +44,12 @@ internal fun WardrobeHeader(
     anchors: List<Pair<String, Int>>,
     activeAnchor: Int?,
     sort: WardrobeSort,
-    cartSize: Int,
-    showingHistory: Boolean,
     storeEnabled: Boolean,
     onSelectSection: (WardrobeSection) -> Unit,
     onAnchor: (Int) -> Unit,
     onCycleSort: () -> Unit,
-    onToggleHistory: () -> Unit,
     onRefresh: () -> Unit,
-    onCart: () -> Unit,
-    onRedeem: () -> Unit,
 ) {
-    val theme = PolyTheme.current
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(
             modifier = Modifier.fillMaxWidth().height(33.dp),
@@ -67,15 +61,12 @@ internal fun WardrobeHeader(
             ScrollContainer(sectionScroll, Modifier.weight(1f).wheelScrollsHorizontally(sectionScroll), orientation = Orientation.Horizontal, scrollbar = false, smoothWheel = false, fadingEdges = true) {
                 TabRow(
                     tabs = tabs,
-                    selected = if (showingHistory) null else selected,
+                    selected = selected,
                     onSelect = { section -> if (section != null) onSelectSection(section) },
                     style = TabStyle.Pill,
                     fill = false,
                     sound = null,
                 )
-            }
-            if (storeEnabled) {
-                TextButton("Cart ($cartSize)", "assets/polyplus/ico/shopping-cart/0.svg", onCart, style = ControlStyle.Primary, sound = null)
             }
         }
         Row(
@@ -83,36 +74,18 @@ internal fun WardrobeHeader(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            if (showingHistory) {
-                Text("Purchase history", modifier = Modifier.weight(1f), color = theme.textColor, style = PolyTheme.current.typography.body.copy(fontWeight = FontWeight.Medium))
-            } else {
-                val anchorScroll = rememberScrollState()
-                ScrollContainer(anchorScroll, Modifier.weight(1f).wheelScrollsHorizontally(anchorScroll), orientation = Orientation.Horizontal, scrollbar = false, smoothWheel = false, fadingEdges = true) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
-                        if (anchors.size > 1) {
-                            for ((label, index) in anchors) {
-                                AnchorChip(label, active = index == activeAnchor, onClick = { onAnchor(index) })
-                            }
+            val anchorScroll = rememberScrollState()
+            ScrollContainer(anchorScroll, Modifier.weight(1f).wheelScrollsHorizontally(anchorScroll), orientation = Orientation.Horizontal, scrollbar = false, smoothWheel = false, fadingEdges = true) {
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    if (anchors.size > 1) {
+                        for ((label, index) in anchors) {
+                            AnchorChip(label, active = index == activeAnchor, onClick = { onAnchor(index) })
                         }
                     }
                 }
             }
             if (storeEnabled) {
-                TextButton("Redeem code", onRedeem, sound = null)
-            }
-            if (storeEnabled && !showingHistory) {
                 TextButton(sort.label, "align", onCycleSort, sound = null)
-            }
-            if (storeEnabled) {
-                val historyLabel = if (showingHistory) "Back to the wardrobe" else "Purchase history"
-                IconButton(
-                    icon = if (showingHistory) "left-arrow" else "clipboard",
-                    contentDescription = historyLabel,
-                    onClick = onToggleHistory,
-                    style = IconButtonStyle.Framed,
-                    tooltipPlacement = TooltipPlacement.AboveStart,
-                    sound = null,
-                )
             }
             IconButton(
                 icon = "refresh",

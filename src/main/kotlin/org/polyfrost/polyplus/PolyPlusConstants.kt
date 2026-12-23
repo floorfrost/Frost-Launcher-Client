@@ -6,7 +6,7 @@ import java.util.Properties
 
 object PolyPlusConstants {
     const val ID = "polyplus"
-    const val NAME = "PolyPlus"
+    const val NAME = "Frost Launcher"
 
     val IS_DEV_ENV: Boolean = FabricLoader.getInstance().isDevelopmentEnvironment
 
@@ -36,5 +36,5 @@ object PolyPlusConstants {
     const val LOADER = "fabric"
     //?}
 
-    const val DISCORD_URL = "https://polyfrost.org/discord"
+    const val DISCORD_URL = "https://github.com/floorfrost/Frost-Launcher-Client"
 }

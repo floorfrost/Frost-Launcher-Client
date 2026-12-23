@@ -455,13 +455,13 @@ object MicrosoftAuth {
             "#45de2b",
             """<svg viewBox="0 0 24 24" class="glyph"><path d="M20 6 9 17l-5-5"/></svg>""",
             "You're signed in!",
-            "You can close this tab and return to OneClient.",
+            "You can close this tab and return to Frost Launcher.",
         ),
         FAILED(
             "#ff0000",
             """<svg viewBox="0 0 24 24" class="glyph"><path d="M18 6 6 18M6 6l12 12"/></svg>""",
             "Sign-in failed",
-            "Something went wrong. Close this tab and try again from OneClient.",
+            "Something went wrong. Close this tab and try again from Frost Launcher.",
         ),
     }
 
@@ -470,7 +470,7 @@ object MicrosoftAuth {
             <!doctype html><html lang="en"><head>
             <meta charset="utf-8">
             <meta name="viewport" content="width=device-width, initial-scale=1">
-            <title>OneClient</title>
+            <title>Frost Launcher</title>
             <style>
             *{box-sizing:border-box;margin:0;padding:0}
             :root{--accent:${page.accent}}

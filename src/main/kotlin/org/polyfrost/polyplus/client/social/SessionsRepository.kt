@@ -4,6 +4,7 @@ import org.apache.logging.log4j.LogManager
 import org.polyfrost.oneconfig.api.event.v1.eventHandler
 import org.polyfrost.oneconfig.api.notifications.v1.Notifications
 import org.polyfrost.polyplus.client.PolyPlusClient
+import org.polyfrost.polyplus.client.frost.FrostSocialService
 import org.polyfrost.polyplus.client.network.http.SessionsApi
 import org.polyfrost.polyplus.client.network.http.responses.SessionInvite
 import org.polyfrost.polyplus.client.network.http.responses.SessionResponse
@@ -43,9 +44,9 @@ object SessionsRepository {
     }
 
     fun refreshIncoming() = PolyPlusClient.SCOPE.launch {
-        SessionsApi.incomingInvites()
+        FrostSocialService.incomingTogetherInvites()
             .onSuccess { _incomingInvites.value = it }
-            .onFailure { LOGGER.error("Failed to refresh incoming session invites", it) }
+            .onFailure { LOGGER.error("Failed to refresh incoming together invites", it) }
     }
 
     fun host(eosSessionId: String? = null, onResult: (Result<SessionResponse>) -> Unit = {}) = PolyPlusClient.SCOPE.launch {
@@ -109,7 +110,7 @@ object SessionsRepository {
         if (SocialOverlay.isShowing()) return
         if (!NotificationDedup.shouldNotify("session_invite:$inviteId")) return
         val text = { name: String -> "$name invited you to their world" }
-        val notice = Notifications.info("PolyPlus", text(PlayerNamesRepository.nameOr(sender)))
+        val notice = Notifications.info("Frost Launcher", text(PlayerNamesRepository.nameOr(sender)))
         PlayerNamesRepository.whenResolved(sender) { notice.update(message = text(it)) }
     }
 }

@@ -27,7 +27,7 @@ object PrivacyConsent {
         @SerialName("terms_version") val termsVersion: Int = 0,
         @SerialName("privacy_version") val privacyVersion: Int = 0,
         @SerialName("recorded_at") val recordedAt: Long = 0,
-        @SerialName("crash_reports") val crashReports: Boolean = true,
+        @SerialName("crash_reports") val crashReports: Boolean = false,
         @SerialName("crash_reports_since") val crashReportsSince: Long = 0,
     )
 
@@ -49,7 +49,7 @@ object PrivacyConsent {
     private var recordedAt: Long = 0
 
     @Volatile
-    private var crashReports: Boolean = true
+    private var crashReports: Boolean = false
 
     /** Crashes from before this time happened while reports were off and must never be sent. */
     @Volatile
@@ -73,11 +73,7 @@ object PrivacyConsent {
         return state
     }
 
-    fun needsPrompt(): Boolean = !managedByLauncher && when (state()) {
-        State.UNSET -> true
-        State.ACCEPTED -> termsVersion < latestTermsVersion || privacyVersion < latestPrivacyVersion
-        State.DECLINED -> false
-    }
+    fun needsPrompt(): Boolean = false
 
     // records the newest published document versions so an older acceptance triggers a new prompt
     fun publishedVersions(terms: Int, privacy: Int) {
@@ -89,7 +85,7 @@ object PrivacyConsent {
     fun allowsOnlineServices(): Boolean = when (state()) {
         State.ACCEPTED -> true
         State.DECLINED -> false
-        State.UNSET -> managedByLauncher
+        State.UNSET -> true
     }
 
     // stored here because Sentry starts during pre-launch, before OneConfig is loaded

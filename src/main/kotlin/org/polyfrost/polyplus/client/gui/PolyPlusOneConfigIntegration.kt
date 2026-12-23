@@ -54,7 +54,7 @@ object PolyPlusOneConfigIntegration {
 
     private val oneClientGroup = PageGroup.create(
         "polyplus:oneclient",
-        PageText.translatable("polyplus.pagegroup.oneclient", "OneClient"),
+        PageText.translatable("polyplus.pagegroup.oneclient", "Frost Launcher"),
         ONECLIENT_GROUP_ORDER,
     )
 

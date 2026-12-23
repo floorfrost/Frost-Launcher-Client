@@ -52,7 +52,7 @@ object StartupTimeNotice {
     }
 
     private fun setTitle(): String {
-        return if (LauncherEnvironment.isOneClient) "OneClient" else "PolyPlus"
+        return "Frost Launcher"
     }
     
 }

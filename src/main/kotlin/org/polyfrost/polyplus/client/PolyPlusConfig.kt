@@ -37,7 +37,7 @@ import org.polyfrost.polyplus.client.social.SocialOverlay
 import java.nio.file.Files
 import java.nio.file.Path
 
-object PolyPlusConfig : Config("${PolyPlusConstants.ID}.json", "${PolyPlusConstants.NAME} (OneClient)", Category.OTHER) {
+object PolyPlusConfig : Config("${PolyPlusConstants.ID}.json", "${PolyPlusConstants.NAME}", Category.OTHER) {
     @Transient
     private val LOGGER = LogManager.getLogger()
 
@@ -102,21 +102,21 @@ object PolyPlusConfig : Config("${PolyPlusConstants.ID}.json", "${PolyPlusConsta
     @JvmStatic
     @Switch(
         title = "Share Performance Stats",
-        description = "Send your in-game FPS stats, the server you play on, basic hardware info (CPU, GPU, RAM), screen resolution, video settings, installed mods and, while you are AFK, a short spark profile to OneClient so performance regressions get caught and fixed.",
+        description = "Send anonymized in-game FPS stats, hardware info, and settings diagnostics when online features are enabled.",
     )
     var performanceTelemetry = true
 
     @JvmStatic
     @Switch(
         title = "Problematic Mod Warnings",
-        description = "Warn on startup when an installed mod is on OneClient's list of mods known to cause crashes or conflicts.",
+        description = "Warn on startup when an installed mod is on Frost Launcher's list of mods known to cause crashes or conflicts.",
     )
     var badModWarnings = true
 
     @JvmStatic
     @Switch(
-        title = "OneClient Startup Screen",
-        description = "Show OneClient's loading screen and first launch card when the game starts. Turn this off to use Minecraft's own loading and accessibility screens.",
+        title = "Frost Launcher Startup Screen",
+        description = "Show Frost Launcher's loading screen and first launch card when the game starts. Turn this off to use Minecraft's own loading and accessibility screens.",
     )
     var brandedStartup = true
 
@@ -130,7 +130,7 @@ object PolyPlusConfig : Config("${PolyPlusConstants.ID}.json", "${PolyPlusConsta
     @JvmStatic
     @Switch(
         title = "Connection Notifications",
-        description = "Show a notification when the connection to PolyPlus drops or comes back.",
+        description = "Show a notification when Frost Launcher online services reconnect or disconnect.",
     )
     @Volatile
     var connectionNotifications = true
@@ -144,8 +144,8 @@ object PolyPlusConfig : Config("${PolyPlusConstants.ID}.json", "${PolyPlusConsta
 
     @JvmStatic
     @Switch(
-        title = "OneClient Section in OneConfig",
-        description = "Show the OneClient pages in the OneConfig sidebar. These settings stay available from the Mods tab and Minecraft's options.",
+        title = "Frost Launcher Section in OneConfig",
+        description = "Show the Frost Launcher pages in the OneConfig sidebar. These settings stay available from the Mods tab and Minecraft's options.",
     )
     var oneConfigSection = true
 
@@ -160,16 +160,16 @@ object PolyPlusConfig : Config("${PolyPlusConstants.ID}.json", "${PolyPlusConsta
 
     @JvmStatic
     @Switch(
-        title = "OneClient Watermark",
-        description = "Show the OneClient logo in inventories and options screens.",
+        title = "Frost Launcher Watermark",
+        description = "Show the Frost Launcher logo in inventories and options screens.",
         subcategory = "Watermark",
     )
     var watermarkEnabled = false
 
     @JvmStatic
     @Switch(
-        title = "OneClient Window Title",
-        description = "Show OneClient and your Minecraft version in the game window's title.",
+        title = "Frost Launcher Window Title",
+        description = "Show Frost Launcher and your Minecraft version in the game window's title.",
         subcategory = "Watermark",
     )
     var oneClientWindowTitle = true

@@ -14,12 +14,7 @@ object SpecialChatRepository {
     private val _status = MutableStateFlow<SpecialChatStatus?>(null)
     val status = _status.asStateFlow()
 
-    fun refreshTargets() = PolyPlusClient.SCOPE.launch {
-        SpecialChatApi.status()
-            .onSuccess { result ->
-                _status.value = result
-                GroupsRepository.syncGroups()
-            }
-            .onFailure { LOGGER.error("Failed to refresh Special Chat status", it) }
+    fun refreshTargets() {
+        _status.value = null
     }
 }

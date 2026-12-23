@@ -26,6 +26,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import com.google.common.hash.Hashing
 import net.minecraft.resources.Identifier
 import org.apache.logging.log4j.LogManager
 import org.polyfrost.polyplus.PolyPlusConstants
@@ -34,6 +35,8 @@ import org.polyfrost.polyplus.client.cosmetics.MojangSkin
 import org.polyfrost.polyplus.client.cosmetics.MojangSkinException
 import org.polyfrost.polyplus.client.cosmetics.MojangSkinService
 import org.polyfrost.polyplus.client.cosmetics.assets.RemoteTextures
+import org.polyfrost.polyplus.client.frost.FrostCommunitySkin
+import org.polyfrost.polyplus.client.frost.FrostCosmeticsService
 import org.polyfrost.polyplus.client.network.http.loggableHost
 import org.polyfrost.polyplus.client.network.http.readLimited
 import org.polyfrost.polyplus.client.utils.ClientPlatform
@@ -41,10 +44,13 @@ import org.polyfrost.polyplus.client.utils.runSuspendCatching
 import java.awt.image.BufferedImage
 import java.io.ByteArrayInputStream
 import java.io.File
+import java.nio.charset.StandardCharsets
+import java.util.Base64
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicReference
 import javax.imageio.ImageIO
+import kotlin.math.abs
 
 object SkinLibrary {
     private val LOGGER = LogManager.getLogger("polyplus/skins")
@@ -153,23 +159,41 @@ object SkinLibrary {
         recordShared(fresh = false, background = background)
 
     suspend fun addFromBytes(png: ByteArray, name: String?, model: SkinModel): Result<PlayerSkinInfo> {
-        if (!OutfitApi.allowed()) return unavailable()
         runSuspendCatching { withContext(Dispatchers.IO) { validate(png) } }
             .onFailure { return Result.failure(it) }
-        return uploadAndRecord(name) { MojangSkinService.uploadSkin(png, model, it) }
+        busy = true
+        try {
+            val saved = FrostCosmeticsService.wearSkin(name ?: "Custom Skin", null, png, model == SkinModel.Slim)
+                .getOrElse { return Result.failure(OutfitException(it.message ?: NOT_A_SKIN)) }
+            syncFromFrost()
+            val info = skins.firstOrNull { it.url == saved.url } ?: toPlayerSkinInfo(saved)
+            return Result.success(info)
+        } finally {
+            busy = false
+        }
     }
 
     suspend fun addFromUrl(url: String, name: String?, model: SkinModel): Result<PlayerSkinInfo> {
-        if (!OutfitApi.allowed()) return unavailable()
         val link = url.trim()
         if (!link.startsWith("https://", ignoreCase = true) && !link.startsWith("http://", ignoreCase = true)) {
             return Result.failure(OutfitException("Enter a link that starts with https://."))
         }
-        return uploadAndRecord(name) { MojangSkinService.setSkin(link, model, it) }
+        busy = true
+        try {
+            val bytes = download(link).getOrElse { return Result.failure(it) }
+            runSuspendCatching { withContext(Dispatchers.IO) { validate(bytes) } }
+                .onFailure { return Result.failure(it) }
+            val saved = FrostCosmeticsService.wearSkin(name ?: "URL Skin", link, bytes, model == SkinModel.Slim)
+                .getOrElse { return Result.failure(OutfitException(it.message ?: NOT_A_SKIN)) }
+            syncFromFrost()
+            val info = skins.firstOrNull { it.url == saved.url } ?: toPlayerSkinInfo(saved)
+            return Result.success(info)
+        } finally {
+            busy = false
+        }
     }
 
     suspend fun addFromUsername(username: String): Result<PlayerSkinInfo> {
-        if (!OutfitApi.allowed()) return unavailable()
         val name = username.trim()
         if (!USERNAME_PATTERN.matches(name)) {
             return Result.failure(OutfitException("That isn't a valid Minecraft username."))
@@ -182,27 +206,25 @@ object SkinLibrary {
             ?: return Result.failure(OutfitException("$name is using a default skin."))
         busy = true
         try {
-            return recordLock.withLock { record(skin, name, ClientPlatform.localPlayerUuid()) }
+            val saved = FrostCosmeticsService.wearSkin(name, skin.url, null, skin.model == SkinModel.Slim)
+                .getOrElse { return Result.failure(OutfitException(it.message ?: DOWNLOAD_FAILED)) }
+            syncFromFrost()
+            val info = skins.firstOrNull { it.url == saved.url } ?: toPlayerSkinInfo(saved)
+            return Result.success(info)
         } finally {
             busy = false
         }
     }
 
     suspend fun wear(id: Int): Result<Unit> {
-        if (!OutfitApi.allowed()) return unavailable()
         val skin = skins.firstOrNull { it.id == id }
-            ?: return Result.failure(OutfitException("That skin is no longer in your library."))
-        val owner = ClientPlatform.localPlayerUuid()
+            ?: return Result.failure(OutfitException("That skin is no longer in your wardrobe."))
         busy = true
         try {
-            MojangSkinService.setSkin(skin.url, skin.model, owner)
-                .getOrElse { return Result.failure(mojangFailure(it)) }
-            wornHash = owner to skin.hash
-            val patched = OutfitLibrary.onSkinWorn(id)
-            recordInBackground(force = true)
-            patched.onFailure {
-                return Result.failure(OutfitException("Your skin changed, but the active outfit couldn't be updated."))
-            }
+            FrostCosmeticsService.wearSkin(skin.name, skin.url, null, skin.model == SkinModel.Slim)
+                .getOrElse { return Result.failure(OutfitException(it.message ?: DOWNLOAD_FAILED)) }
+            wornHash = ClientPlatform.localPlayerUuid() to skin.hash
+            syncFromFrost()
             return Result.success(Unit)
         } finally {
             busy = false
@@ -212,47 +234,38 @@ object SkinLibrary {
     suspend fun rename(id: Int, name: String): Result<PlayerSkinInfo> {
         val trimmed = name.trim()
         if (trimmed.isEmpty()) return Result.failure(OutfitException("Give the skin a name."))
-        return patch(id, buildJsonObject { put("name", trimmed) })
+        val target = skins.firstOrNull { it.id == id } ?: return Result.failure(OutfitException("That skin no longer exists."))
+        val renamed = target.copy(name = trimmed)
+        replace(renamed)
+        return Result.success(renamed)
     }
 
-    suspend fun setFavorite(id: Int, favorite: Boolean): Result<PlayerSkinInfo> =
-        patch(id, buildJsonObject { put("favorite", favorite) })
+    suspend fun setFavorite(id: Int, favorite: Boolean): Result<PlayerSkinInfo> {
+        val target = skins.firstOrNull { it.id == id } ?: return Result.failure(OutfitException("That skin no longer exists."))
+        val updated = target.copy(favorite = favorite)
+        replace(updated)
+        return Result.success(updated)
+    }
 
     suspend fun setModel(id: Int, model: SkinModel): Result<PlayerSkinInfo> {
         val worn = wornSkinId() == id
-        val owner = ClientPlatform.localPlayerUuid()
-        val updated = patch(id, buildJsonObject { put("model", model.serializedName) })
-            .getOrElse { return Result.failure(it) }
-        if (!worn) return Result.success(updated)
-        busy = true
-        try {
-            MojangSkinService.setSkin(updated.url, updated.model, owner).getOrElse {
-                return Result.failure(
-                    OutfitException("${updated.name} was updated, but your Minecraft skin wasn't changed (${MojangSkinService.failureMessage(it)})."),
-                )
-            }
-            recordInBackground(force = true)
-        } finally {
-            busy = false
-        }
+        val target = skins.firstOrNull { it.id == id } ?: return Result.failure(OutfitException("That skin no longer exists."))
+        val updated = target.copy(model = model)
+        replace(updated)
+        if (worn) wear(id)
         return Result.success(updated)
     }
 
     suspend fun delete(id: Int): Result<Unit> {
-        if (!OutfitApi.allowed()) return unavailable()
-        return OutfitApi.send<Unit>(HttpMethod.Delete, "/skins/$id")
-            .onSuccess {
-                forget(id)
-                val owner = ClientPlatform.localPlayerUuid()
-                recordFailures.entries.removeIf { it.key.first == owner && it.value.conflict }
-            }
-            .onFailure {
-                LOGGER.error("Failed to delete skin {}", id, it)
-                forgetIfMissing(id, it)
-            }
+        forget(id)
+        return Result.success(Unit)
     }
 
     fun wornSkinId(): Int? {
+        val activeUrl = FrostCosmeticsService.activeSkinUrl
+        if (!activeUrl.isNullOrBlank()) {
+            skins.firstOrNull { it.url == activeUrl }?.let { return it.id }
+        }
         val owner = runCatching { ClientPlatform.localPlayerUuid() }.getOrNull()
         val hash = wornHash?.takeIf { it.first == owner }?.second ?: return OutfitLibrary.activeOutfit()?.skinId
         return skins.firstOrNull { it.hash == hash }?.id
@@ -424,29 +437,35 @@ object SkinLibrary {
     private suspend fun refreshLocked(): Result<Unit> = requestLock.withLock {
         failed.clear()
         bitmapVersion++
-        if (!OutfitApi.allowed()) {
-            skins = emptyList()
-            state = LibraryState.Unavailable(OutfitApi.PRIVACY_MESSAGE)
-            return@withLock OutfitApi.privacyFailure()
-        }
-        val owner = ClientPlatform.localPlayerUuid()
-        if (state !is LibraryState.Loaded || loadedFor != owner) state = LibraryState.Loading
-        try {
-            OutfitApi.send<SkinListResponse>(HttpMethod.Get, "/skins")
-                .onSuccess { response ->
-                    skins = response.skins.map { it.toInfo() }
-                    limit = response.limit
-                    loadedFor = owner
-                    state = LibraryState.Loaded
-                }
-                .onFailure { error ->
-                    LOGGER.error("Failed to fetch skins", error)
-                    if (state !is LibraryState.Loaded) state = LibraryState.Unavailable(failureMessage(error))
-                }
-                .map { }
-        } finally {
-            if (state is LibraryState.Loading) state = LibraryState.Idle
-        }
+        val owner = runCatching { ClientPlatform.localPlayerUuid() }.getOrNull()
+        if (state !is LibraryState.Loaded) state = LibraryState.Loading
+        runSuspendCatching { FrostCosmeticsService.refreshAll() }
+        syncFromFrost()
+        loadedFor = owner
+        state = LibraryState.Loaded
+        Result.success(Unit)
+    }
+
+    private fun syncFromFrost() {
+        val merged = (FrostCosmeticsService.savedSkins + FrostCosmeticsService.communitySkins)
+            .distinctBy { it.url }
+            .map(::toPlayerSkinInfo)
+        skins = merged
+        limit = maxOf(50, merged.size + 10)
+    }
+
+    private fun toPlayerSkinInfo(s: FrostCommunitySkin): PlayerSkinInfo {
+        val hash = Hashing.sha256().hashString(s.url, StandardCharsets.UTF_8).toString().take(32)
+        val id = (s.url.hashCode() and 0x7FFFFFFF).coerceAtLeast(1)
+        return PlayerSkinInfo(
+            id = id,
+            name = s.name,
+            model = if (s.slim) SkinModel.Slim else SkinModel.Classic,
+            url = s.url,
+            hash = hash,
+            favorite = s.localOnly,
+            createdAt = "",
+        )
     }
 
     private suspend fun patch(id: Int, body: JsonObject): Result<PlayerSkinInfo> {
@@ -474,6 +493,12 @@ object SkinLibrary {
     }
 
     private suspend fun download(url: String): Result<ByteArray> = runSuspendCatching {
+        if (url.startsWith("data:", ignoreCase = true)) {
+            val comma = url.indexOf(',')
+            if (comma < 0) throw OutfitException(NOT_A_SKIN)
+            val b64 = url.substring(comma + 1).replace("\\s+".toRegex(), "")
+            return@runSuspendCatching Base64.getDecoder().decode(b64)
+        }
         runSuspendCatching {
             PolyPlusClient.HTTP.prepareGet(url) { timeout { requestTimeoutMillis = DOWNLOAD_TIMEOUT_MS } }.execute { response ->
                 if (!response.status.isSuccess()) throw OutfitException(DOWNLOAD_FAILED)

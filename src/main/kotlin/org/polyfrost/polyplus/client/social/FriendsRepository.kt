@@ -5,7 +5,7 @@ import org.polyfrost.oneconfig.api.event.v1.eventHandler
 import org.polyfrost.oneconfig.api.notifications.v1.Notifications
 import org.polyfrost.polyplus.client.PolyPlusClient
 import org.polyfrost.polyplus.client.cosmetics.CosmeticSync
-import org.polyfrost.polyplus.client.network.http.SocialApi
+import org.polyfrost.polyplus.client.frost.FrostSocialService
 import org.polyfrost.polyplus.client.network.http.responses.BlockedPlayer
 import org.polyfrost.polyplus.client.network.http.responses.Friend
 import org.polyfrost.polyplus.client.network.http.responses.FriendRequest
@@ -26,7 +26,7 @@ object FriendsRepository {
     @Volatile
     private var fetchedIncomingOnce = false
 
-    val friendsPaging = PagedList<Friend, String>("friends list", { it.player }, SocialApi::friendsPage)
+    val friendsPaging = PagedList<Friend, String>("friends list", { it.player }, FrostSocialService::friendsPage)
     val friends = friendsPaging.items
 
     @Volatile
@@ -35,14 +35,14 @@ object FriendsRepository {
     fun isFriend(uuid: UUID): Boolean = uuid in friendUuids
 
     val incomingPaging = PagedList<FriendRequest, Int>("incoming friend requests", { it.id }) { cursor ->
-        SocialApi.incomingRequestsPage(cursor).onSuccess { page -> if (cursor == null) notifyNewRequests(page.items) }
+        FrostSocialService.incomingRequestsPage(cursor).onSuccess { page -> if (cursor == null) notifyNewRequests(page.items) }
     }
     val incomingRequests = incomingPaging.items
 
-    val outgoingPaging = PagedList<FriendRequest, Int>("outgoing friend requests", { it.id }, SocialApi::outgoingRequestsPage)
+    val outgoingPaging = PagedList<FriendRequest, Int>("outgoing friend requests", { it.id }, FrostSocialService::outgoingRequestsPage)
     val outgoingRequests = outgoingPaging.items
 
-    val blockedPaging = PagedList<BlockedPlayer, String>("blocked players", { it.player }, SocialApi::blockedPage)
+    val blockedPaging = PagedList<BlockedPlayer, String>("blocked players", { it.player }, FrostSocialService::blockedPage)
     val blocked = blockedPaging.items
 
     fun earlyInitialize() {
@@ -114,7 +114,7 @@ object FriendsRepository {
     private fun samePlayer(player: String): (String) -> Boolean = { PartyRepository.samePlayer(it, player) }
 
     fun acceptRequest(id: Int) = PolyPlusClient.SCOPE.launch {
-        SocialApi.acceptRequest(id)
+        FrostSocialService.acceptRequest(id)
             .onSuccess {
                 incomingPaging.removeIf { it.id == id }
                 friendsPaging.syncHead()
@@ -126,7 +126,7 @@ object FriendsRepository {
     }
 
     fun declineRequest(id: Int) = PolyPlusClient.SCOPE.launch {
-        SocialApi.declineRequest(id).onSuccess { incomingPaging.removeIf { it.id == id } }
+        FrostSocialService.declineOrRemoveByIntId(id).onSuccess { incomingPaging.removeIf { it.id == id } }
             .onFailure {
                 LOGGER.error("Failed to decline friend request $id", it)
                 SocialErrors.emit("Couldn't decline friend request", it)
@@ -134,7 +134,7 @@ object FriendsRepository {
     }
 
     fun cancelRequest(id: Int) = PolyPlusClient.SCOPE.launch {
-        SocialApi.cancelRequest(id).onSuccess { outgoingPaging.removeIf { it.id == id } }
+        FrostSocialService.declineOrRemoveByIntId(id).onSuccess { outgoingPaging.removeIf { it.id == id } }
             .onFailure {
                 LOGGER.error("Failed to cancel friend request $id", it)
                 SocialErrors.emit("Couldn't cancel friend request", it)
@@ -142,7 +142,7 @@ object FriendsRepository {
     }
 
     fun sendRequest(player: String, onSent: () -> Unit = {}) = PolyPlusClient.SCOPE.launch {
-        SocialApi.sendRequest(player)
+        FrostSocialService.sendRequest(player)
             .onSuccess { request ->
                 if (request != null) {
                     outgoingPaging.putFirst(request)
@@ -161,7 +161,7 @@ object FriendsRepository {
 
     fun removeFriend(player: String) = PolyPlusClient.SCOPE.launch {
         val same = samePlayer(player)
-        SocialApi.removeFriend(player).onSuccess { friendsPaging.removeIf { same(it.player) } }
+        FrostSocialService.removeFriend(player).onSuccess { friendsPaging.removeIf { same(it.player) } }
             .onFailure {
                 LOGGER.error("Failed to remove friend $player", it)
                 SocialErrors.emit("Couldn't remove friend", it)
@@ -170,7 +170,7 @@ object FriendsRepository {
 
     fun block(player: String) = PolyPlusClient.SCOPE.launch {
         val same = samePlayer(player)
-        SocialApi.block(player)
+        FrostSocialService.blockPlayer(player)
             .onSuccess {
                 friendsPaging.removeIf { same(it.player) }
                 incomingPaging.removeIf { same(it.player) }
@@ -185,7 +185,7 @@ object FriendsRepository {
 
     fun unblock(player: String) = PolyPlusClient.SCOPE.launch {
         val same = samePlayer(player)
-        SocialApi.unblock(player).onSuccess { blockedPaging.removeIf { same(it.player) } }
+        FrostSocialService.unblockPlayer(player).onSuccess { blockedPaging.removeIf { same(it.player) } }
             .onFailure {
                 LOGGER.error("Failed to unblock $player", it)
                 SocialErrors.emit("Couldn't unblock player", it)
@@ -196,7 +196,7 @@ object FriendsRepository {
         if (SocialOverlay.isShowing()) return
         if (!NotificationDedup.shouldNotify("friend_request:$requestId")) return
         val text = { name: String -> "$name sent you a friend request" }
-        val notice = Notifications.info("PolyPlus", text(PlayerNamesRepository.nameOr(sender)))
+        val notice = Notifications.info("Frost Launcher", text(PlayerNamesRepository.nameOr(sender)))
         PlayerNamesRepository.whenResolved(sender) { notice.update(message = text(it)) }
     }
 }

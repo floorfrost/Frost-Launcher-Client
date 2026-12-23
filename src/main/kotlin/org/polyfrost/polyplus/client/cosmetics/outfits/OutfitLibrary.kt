@@ -252,42 +252,11 @@ object OutfitLibrary {
     }
 
     private suspend fun refreshLocked(): Result<Unit> {
-        if (!OutfitApi.allowed()) {
-            outfits = emptyList()
-            activeOutfitId = null
-            state = LibraryState.Unavailable(OutfitApi.PRIVACY_MESSAGE)
-            return OutfitApi.privacyFailure()
-        }
-        val owner = ClientPlatform.localPlayerUuid()
-        if (state !is LibraryState.Loaded || loadedFor != owner) state = LibraryState.Loading
-        try {
-            return OutfitApi.send<OutfitListResponse>(HttpMethod.Get, "/outfits")
-                .onSuccess { response ->
-                    outfits = response.outfits.map { it.toInfo() }
-                    activeOutfitId = response.activeOutfitId
-                    limit = response.limit
-                    loadedFor = owner
-                    state = LibraryState.Loaded
-                    activeOutfit()?.takeIf { it.blank && claimBackgroundAdoption(owner, it.id) }?.let { target ->
-                        PolyPlusClient.SCOPE.launch {
-                            requestLock.withLock {
-                                activeOutfit()?.takeIf { it.id == target.id && it.blank }?.let { outfit ->
-                                    adoptCurrentLook(outfit, background = true).onFailure {
-                                        LOGGER.debug("Could not adopt the current look into outfit {}: {}", outfit.id, it.message)
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-                .onFailure { error ->
-                    LOGGER.error("Failed to fetch outfits", error)
-                    if (state !is LibraryState.Loaded) state = LibraryState.Unavailable(failureMessage(error))
-                }
-                .map { }
-        } finally {
-            if (state is LibraryState.Loading) state = LibraryState.Idle
-        }
+        loadedFor = runCatching { ClientPlatform.localPlayerUuid() }.getOrNull()
+        outfits = emptyList()
+        activeOutfitId = null
+        state = LibraryState.Loaded
+        return Result.success(Unit)
     }
 
     private class Applied(

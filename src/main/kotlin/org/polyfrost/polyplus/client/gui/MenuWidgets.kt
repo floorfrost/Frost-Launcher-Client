@@ -85,7 +85,13 @@ internal object MainMenuRasterAssets {
         "avatar.png",
         "hypixel.png",
         "server.png",
-    ).map { ASSETS + it }
+        "frost-icon.png",
+        "frost-mark-dark.png",
+        "frost-mark-light.png",
+    ).map { ASSETS + it } + listOf(
+        "assets/polyplus/brand/frost-logo-dark.png",
+        "assets/polyplus/brand/frost-logo-light.png",
+    )
     private val cache = ConcurrentHashMap<String, ImageBitmap>()
 
     var ready by mutableStateOf(false)
@@ -97,6 +103,8 @@ internal object MainMenuRasterAssets {
     }
 
     fun cached(path: String): ImageBitmap? = cache[path]
+
+    fun loadNow(path: String): ImageBitmap? = load(path)
 
     private fun load(path: String): ImageBitmap? =
         cache[path] ?: runCatching {
@@ -252,7 +260,7 @@ internal fun FooterBrandText(platform: String, fontSize: TextUnit = 13.sp, prima
     BasicText(
         text = buildAnnotatedString {
             withStyle(SpanStyle(color = primary, fontWeight = FontWeight.Bold, fontFamily = Outfit)) {
-                append("ONECLIENT")
+                append("FROST LAUNCHER")
             }
             withStyle(SpanStyle(color = secondary, fontFamily = bodyFont)) {
                 append("   ")

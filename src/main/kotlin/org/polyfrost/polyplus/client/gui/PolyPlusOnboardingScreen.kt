@@ -1087,7 +1087,7 @@ private fun ScreensPage(choices: Map<ScreenPart, Boolean>, onChoices: (Map<Scree
                 Modifier.width(SCREENS_ACTION_WIDTH.dp),
                 size = ControlSize.Compact,
                 enabled = choices.values.any { !it },
-                contentDescription = "Use all of OneClient's screens",
+                contentDescription = "Use all of Frost Launcher's screens",
             )
             Spacer(Modifier.width(8.dp))
             TextButton(
@@ -1096,7 +1096,7 @@ private fun ScreensPage(choices: Map<ScreenPart, Boolean>, onChoices: (Map<Scree
                 Modifier.width(SCREENS_ACTION_WIDTH.dp),
                 size = ControlSize.Compact,
                 enabled = choices.values.any { it },
-                contentDescription = "Use none of OneClient's screens",
+                contentDescription = "Use none of Frost Launcher's screens",
             )
         }
         Spacer(Modifier.height(SCREENS_HEADER_GAP.dp))
@@ -1134,13 +1134,13 @@ private fun ScreenRow(part: ScreenPart, ours: Boolean, onOurs: (Boolean) -> Unit
         )
         Spacer(Modifier.width(12.dp))
         Chip(
-            "OneClient",
+            "Frost",
             ours,
             { if (!ours) onOurs(true) },
             Modifier.size(SCREEN_CHIP_WIDTH.dp, SCREEN_CHIP_HEIGHT.dp),
             size = ControlSize.Compact,
             role = A11yRole.Option,
-            contentDescription = "${part.title}: OneClient",
+            contentDescription = "${part.title}: Frost Launcher",
         )
         Spacer(Modifier.width(CARD_CHIP_GAP.dp))
         Chip(
@@ -1789,7 +1789,7 @@ private fun LockupHeader() {
     ) {
         Box(Modifier.onGloballyPositioned { StartupOverlay.cardMark = StartupOverlay.place(it) }) { LobbyIcon("logo", size = 36.dp) }
         Box(Modifier.onGloballyPositioned { StartupOverlay.cardWord = StartupOverlay.place(it) }) {
-            Text("ONECLIENT", style = PolyTheme.current.typography.body.copy(fontSize = 28.sp, fontWeight = FontWeight.Bold, letterSpacing = 3.2.sp, fontFamily = Outfit), maxLines = 1, softWrap = false)
+            Text("FROST LAUNCHER", style = PolyTheme.current.typography.body.copy(fontSize = 24.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.5.sp, fontFamily = Outfit), maxLines = 1, softWrap = false)
         }
     }
 }
@@ -2375,7 +2375,7 @@ private fun TermsPage(
 
     val panelWidth = LocalPanelWidth.current
     if (top > TERMS_CONTENT_TOP) {
-        if (StartupOverlay.enabled()) LockupHeader() else Header("Welcome to", "OneClient")
+        if (StartupOverlay.enabled()) LockupHeader() else Header("Welcome to", "Frost Launcher")
     }
     Box(
         Modifier
@@ -2504,7 +2504,7 @@ private fun pageSpeech(step: OnboardingStep, page: Int, waiting: Boolean): Strin
     val body = when (step) {
         OnboardingStep.Accessibility -> ""
         OnboardingStep.Terms ->
-            "Welcome to OneClient. Agree to the Terms of Service and Privacy Policy to use online features. $TERMS_NOTE"
+            "Welcome to Frost Launcher. Review the online services note to enable Minecraft news, Firebase social, and wardrobe sync. $TERMS_NOTE"
         OnboardingStep.LookAndFeel -> "Look and Feel. Choose the UI colors and UI style."
         OnboardingStep.Screens ->
             "Screens. " + ScreenPart.shown.joinToString(", ") { it.title } + "."
@@ -2788,11 +2788,11 @@ private const val MIN_TEXT_CONTRAST = 4.5f
 private const val FPS_MIDDLE_BLEND = 0.5f
 private const val HUD_BACKGROUND_ALPHA = 0.5f
 private const val TERMS_NOTE =
-    "Declining only turns off Polyfrost's online features: crash reports, friends, parties, world hosting, featured servers, cosmetics and the Marketplace. Minecraft multiplayer still works. You can change this later in Settings."
+    "Declining only turns off Frost Launcher Firebase features and online news. Minecraft multiplayer still works. You can change this later in Settings."
 private const val MOD_ORDER_TEXT = "Choose how the mods list is sorted. Recommended puts the mods you are most likely to tweak first."
 private const val SPRINT_TEXT = "Turn sprinting into a toggle so you keep running after you let go of the key."
 private const val WATERMARK_TEXT =
-    "Show the OneClient logo in inventories and options screens. You can move, resize or recolor it later in settings."
+    "Show the Frost Launcher logo in inventories and options screens. You can move, resize or recolor it later in settings."
 private const val HUD_FIRST_TEXT =
     "Choose what the OneConfig keybind (Right Shift by default) opens first. From the HUD editor, click the logo in the middle to get to your mods."
 private const val SCREENS_TOP = 122f
@@ -2805,12 +2805,12 @@ private const val SCREEN_ROW_PADDING = 14f
 private const val SCREEN_TITLE_WIDTH = 190f
 private const val SCREEN_CHIP_WIDTH = 92f
 private const val SCREEN_CHIP_HEIGHT = 28f
-private const val WATERMARK_PREVIEW_WIDTH = 232f
+private const val WATERMARK_PREVIEW_WIDTH = 286f
 private const val WATERMARK_PREVIEW_HEIGHT = 56f
 private const val WATERMARK_LOGO_SIZE = 28f
 private const val WATERMARK_WORDMARK_HEIGHT = 18f
-private const val WATERMARK_WORDMARK_WIDTH = WATERMARK_WORDMARK_HEIGHT * (159f / 19f)
-private const val DONE_TEXT = "That’s all for now, thank you for choosing OneClient! We hope you have a nice experience using it."
+private const val WATERMARK_WORDMARK_WIDTH = WATERMARK_WORDMARK_HEIGHT * (224f / 19f)
+private const val DONE_TEXT = "That’s all for now, thank you for choosing Frost Launcher! We hope you have a nice experience using it."
 
 private val LocalCardTitle = compositionLocalOf { "" }
 

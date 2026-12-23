@@ -83,11 +83,11 @@ internal fun BoxScope.NewsPage(onBack: () -> Unit) {
 @Composable
 private fun NewsHeader(onBack: () -> Unit) {
     PanelHeader(
-        "News",
+        "Minecraft News",
         Modifier.height(54.dp).panel(16.dp).padding(horizontal = 12.dp),
         titleStyle = pageTitleStyle(),
         leading = { BackButton(onBack) },
-        actions = { TextButton(text = "Open blog", icon = LINK_ICON, onClick = { NewsFeed.openBlog() }, style = ControlStyle.Secondary, size = ControlSize.Large) },
+        actions = { TextButton(text = "Minecraft.net", icon = LINK_ICON, onClick = { NewsFeed.openBlog() }, style = ControlStyle.Secondary, size = ControlSize.Large) },
         spacing = 8.dp,
     )
 }
@@ -95,12 +95,12 @@ private fun NewsHeader(onBack: () -> Unit) {
 @Composable
 private fun NewsStatus(modifier: Modifier) {
     when {
-        !NewsFeed.enabled -> EmptyState("News is off", modifier, "Turn on online features to see posts from the Polyfrost blog.")
-        NewsFeed.loading || !NewsFeed.loaded -> EmptyState("Loading news", modifier)
+        !NewsFeed.enabled -> EmptyState("News is off", modifier, "Turn on online features to view Minecraft: Java Edition news.")
+        NewsFeed.loading || !NewsFeed.loaded -> EmptyState("Loading Minecraft news", modifier)
         NewsFeed.failed -> EmptyState("Couldn't load news", modifier, "Check your connection and try again.") {
             TextButton(text = "Try again", onClick = { NewsFeed.refresh(force = true) }, style = ControlStyle.Primary, size = ControlSize.Large)
         }
-        else -> EmptyState("No news yet", modifier, "New posts from the Polyfrost blog show up here.")
+        else -> EmptyState("No news yet", modifier, "New Minecraft: Java Edition articles show up here.")
     }
 }
 
@@ -113,7 +113,7 @@ private fun FeaturePanel(post: NewsPost, modifier: Modifier) {
             Text(post.title, style = PolyTheme.current.typography.body.copy(fontSize = 28.sp, fontWeight = FontWeight.Medium), maxLines = 2, overflow = TextOverflow.Ellipsis)
             if (post.summary.isNotEmpty()) Text(post.summary, color = PolyTheme.current.mutedText, style = PolyTheme.current.typography.heading.copy(fontWeight = FontWeight.Normal), maxLines = 3, overflow = TextOverflow.Ellipsis)
             Box(Modifier.padding(top = 6.dp)) {
-                TextButton(text = "Read on the blog", icon = LINK_ICON, onClick = { NewsFeed.open(post) }, style = ControlStyle.Primary, size = ControlSize.Large)
+                TextButton(text = "Read article", icon = LINK_ICON, onClick = { NewsFeed.open(post) }, style = ControlStyle.Primary, size = ControlSize.Large)
             }
         }
     }
@@ -122,7 +122,7 @@ private fun FeaturePanel(post: NewsPost, modifier: Modifier) {
 @Composable
 private fun PostList(posts: List<NewsPost>, selected: NewsPost?, onSelect: (NewsPost) -> Unit, modifier: Modifier) {
     Column(modifier.panel().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        PanelTitle("All posts", Modifier.padding(start = 4.dp, top = 4.dp))
+        PanelTitle("Latest articles", Modifier.padding(start = 4.dp, top = 4.dp))
         val list = rememberLazyListState()
         ScrollContainer(list, Modifier.fillMaxWidth().weight(1f), scrollbar = false) {
             LazyColumn(Modifier.fillMaxSize(), list, verticalArrangement = Arrangement.spacedBy(4.dp)) {

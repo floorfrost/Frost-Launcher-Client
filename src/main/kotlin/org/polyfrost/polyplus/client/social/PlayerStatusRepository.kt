@@ -7,8 +7,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import org.apache.logging.log4j.LogManager
 import org.polyfrost.polyplus.client.PolyPlusClient
-import org.polyfrost.polyplus.client.network.http.AccountApi
-import org.polyfrost.polyplus.client.network.http.isSignInBlocked
+import org.polyfrost.polyplus.client.frost.FrostAuthService
 import org.polyfrost.polyplus.client.network.http.responses.PlayerStatus
 
 object PlayerStatusRepository {
@@ -33,23 +32,20 @@ object PlayerStatusRepository {
             lock.withLock {
                 val target = requested ?: return@withLock
                 requested = null
-                AccountApi.setStatus(target)
-                    .onSuccess { if (requested == null) _status.value = target }
-                    .onFailure {
-                        LOGGER.error("Failed to set status to $target", it)
-                        SocialErrors.emit("Couldn't change your status", it)
-                        load()
-                    }
+                runCatching {
+                    FrostAuthService.setOnlineStatus(target != PlayerStatus.Offline)
+                }.onFailure {
+                    LOGGER.error("Failed to set status to $target", it)
+                    SocialErrors.emit("Couldn't change your status", it)
+                    load()
+                }
             }
         }
     }
 
     private suspend fun load() {
-        AccountApi.status()
-            .onSuccess { if (it != PlayerStatus.Unknown && requested == null) _status.value = it }
-            .onFailure {
-                if (it.isSignInBlocked()) LOGGER.debug("Failed to load account status: {}", it.toString())
-                else LOGGER.warn("Failed to load account status", it)
-            }
+        if (requested == null) {
+            _status.value = if (FrostAuthService.isSignedIn) _status.value.takeUnless { it == PlayerStatus.Unknown } ?: PlayerStatus.Online else PlayerStatus.Offline
+        }
     }
 }

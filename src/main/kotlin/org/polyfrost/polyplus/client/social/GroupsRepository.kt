@@ -7,9 +7,9 @@ import org.polyfrost.oneconfig.api.notifications.v1.Notifications
 import org.polyfrost.oneconfig.api.notifications.v1.NotificationsManager
 import org.polyfrost.polyplus.client.PolyPlusClient
 import org.polyfrost.polyplus.client.emoji.EmojiRegistry
+import org.polyfrost.polyplus.client.frost.FrostSocialService
 import org.polyfrost.polyplus.client.gui.SOCIAL_ASSETS
 import org.polyfrost.polyplus.client.network.http.CursorPage
-import org.polyfrost.polyplus.client.network.http.GroupsApi
 import org.polyfrost.polyplus.client.network.http.responses.GroupKind
 import org.polyfrost.polyplus.client.network.http.responses.GroupLastMessage
 import org.polyfrost.polyplus.client.network.http.responses.GroupMessage
@@ -94,10 +94,10 @@ object GroupsRepository {
     fun syncGroups(): Job = groupsPaging.syncHead()
 
     private suspend fun fetchGroups(cursor: String?): Result<CursorPage<GroupSummary>> {
-        // conversations cached after the request started may be missing from its (then stale) response, so they're kept
+        if (cursor != null) return Result.success(CursorPage(emptyList(), null))
         val cached = messagesByGroup.keys.toSet()
         val ticket = refreshTicket.incrementAndGet()
-        return GroupsApi.listPage(cursor).map { page ->
+        return FrostSocialService.listGroups().map { page ->
             if (cursor == null && page.cursor == null) messagesByGroup.keys.removeAll(cached - page.items.mapTo(HashSet()) { it.id })
             page.copy(items = page.items.map { if (it.unread && ticket <= (readFence[it.id] ?: 0L)) it.copy(unread = false) else it })
         }
@@ -116,7 +116,7 @@ object GroupsRepository {
     }
 
     fun openDirectMessage(player: String, onResult: (Result<GroupSummary>) -> Unit = {}) = PolyPlusClient.SCOPE.launch {
-        val result = GroupsApi.openDirectMessage(player)
+        val result = FrostSocialService.openDirectMessage(player)
         result.onSuccess { summary -> upsertGroup(summary) }
             .onFailure {
                 LOGGER.error("Failed to open DM with $player", it)
@@ -126,7 +126,7 @@ object GroupsRepository {
     }
 
     fun createGroup(name: String, members: List<String>, onResult: (Result<GroupSummary>) -> Unit = {}) = PolyPlusClient.SCOPE.launch {
-        val result = GroupsApi.createGroup(name, members)
+        val result = FrostSocialService.createGroup(name, members)
         result.onSuccess { summary -> upsertGroup(summary) }
             .onFailure {
                 LOGGER.error("Failed to create group $name", it)
@@ -136,7 +136,7 @@ object GroupsRepository {
     }
 
     fun addMember(groupId: Int, player: String) = PolyPlusClient.SCOPE.launch {
-        GroupsApi.addMember(groupId, player).onSuccess {
+        FrostSocialService.addMember(groupId, player).onSuccess {
             groupsPaging.update { list ->
                 list.map { if (it.id == groupId && it.members.none { member -> PartyRepository.samePlayer(member, player) }) it.copy(members = it.members + player) else it }
             }
@@ -148,7 +148,7 @@ object GroupsRepository {
     }
 
     fun removeMember(groupId: Int, player: String) = PolyPlusClient.SCOPE.launch {
-        GroupsApi.removeMember(groupId, player).onSuccess {
+        FrostSocialService.removeMember(groupId, player).onSuccess {
             if (PartyRepository.samePlayer(player, ChatIdentity.selfId())) {
                 groupsPaging.removeIf { it.id == groupId }
             } else {
@@ -164,13 +164,13 @@ object GroupsRepository {
     }
 
     fun loadMessages(groupId: Int, before: Long? = null, limit: Long? = null) = PolyPlusClient.SCOPE.launch {
-        GroupsApi.messages(groupId, before, limit)
+        FrostSocialService.loadMessages(groupId)
             .onSuccess { page ->
                 val flow = messagesByGroup.getOrPut(groupId) { MutableStateFlow(emptyList()) }
                 flow.value = if (before == null) {
-                    page.sortedBy { it.id }
+                    page.sortedBy { it.sentAt }
                 } else {
-                    (page + flow.value).distinctBy { it.id }.sortedBy { it.id }
+                    (page + flow.value).distinctBy { it.id }.sortedBy { it.sentAt }
                 }
             }
             .onFailure { LOGGER.error("Failed to load messages for group $groupId", it) }
@@ -184,7 +184,7 @@ object GroupsRepository {
             GroupMessage(id = tempId, sender = selfId, content = content, sentAt = Instant.now().toString(), editedAt = null),
         )
 
-        GroupsApi.sendMessage(groupId, content, idempotencyKey)
+        FrostSocialService.sendMessage(groupId, content)
             .onSuccess { message ->
                 removeMessage(groupId, tempId)
                 appendOrReplace(groupId, message)
@@ -197,13 +197,13 @@ object GroupsRepository {
     }
 
     fun editMessage(groupId: Int, messageId: Long, content: String) = PolyPlusClient.SCOPE.launch {
-        GroupsApi.editMessage(groupId, messageId, content)
+        FrostSocialService.editMessage(groupId, messageId, content)
             .onSuccess { message -> appendOrReplace(groupId, message) }
             .onFailure { LOGGER.error("Failed to edit message $messageId in group $groupId", it) }
     }
 
     fun deleteMessage(groupId: Int, messageId: Long) = PolyPlusClient.SCOPE.launch {
-        GroupsApi.deleteMessage(groupId, messageId)
+        FrostSocialService.deleteMessage(groupId, messageId)
             .onSuccess { removeMessage(groupId, messageId) }
             .onFailure { LOGGER.error("Failed to delete message $messageId in group $groupId", it) }
     }
@@ -240,7 +240,7 @@ object GroupsRepository {
         readFence[groupId] = Long.MAX_VALUE
         groupsPaging.update { list -> list.map { if (it.id == groupId && it.unread) it.copy(unread = false) else it } }
         PolyPlusClient.SCOPE.launch {
-            val result = GroupsApi.markRead(groupId, target)
+            val result = FrostSocialService.markRead(groupId)
             readFence.replace(groupId, Long.MAX_VALUE, if (result.isSuccess) refreshTicket.get() else 0L)
             onResult(result.isSuccess)
             result.onSuccess {
@@ -269,7 +269,7 @@ object GroupsRepository {
             return
         }
         PolyPlusClient.SCOPE.launch {
-            val newest = GroupsApi.messages(groupId).getOrNull()
+            val newest = FrostSocialService.loadMessages(groupId).getOrNull()
                 ?.filter { !isPending(it.id) && runCatching { !Instant.parse(it.sentAt).isAfter(notAfter) }.getOrDefault(false) }
                 ?.maxByOrNull { it.id }
             if (newest == null) onResult(null) else markRead(groupId, newest.id) { ok -> onResult(if (ok) newest.id else null) }
@@ -283,17 +283,7 @@ object GroupsRepository {
         }
     }
 
-    fun claimSpecialChatGroup(groupId: Int) = PolyPlusClient.SCOPE.launch {
-        GroupsApi.claim(groupId)
-            .onSuccess { summary ->
-                upsertGroup(summary)
-                SpecialChatRepository.refreshTargets()
-            }
-            .onFailure {
-                LOGGER.error("Failed to convert group $groupId into a normal chat", it)
-                SocialErrors.emit("Couldn't convert this chat", it)
-            }
-    }
+    fun claimSpecialChatGroup(groupId: Int) = Unit
 
     private fun upsertGroup(summary: GroupSummary) {
         groupsPaging.putFirst(summary)

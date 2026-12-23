@@ -8,7 +8,7 @@ import kotlinx.coroutines.launch
 import net.minecraft.client.Minecraft
 import org.apache.logging.log4j.LogManager
 import org.polyfrost.polyplus.client.PolyPlusClient
-import org.polyfrost.polyplus.client.network.http.GroupsApi
+import org.polyfrost.polyplus.client.frost.FrostAuthService
 
 object ChatIdentity {
     private val LOGGER = LogManager.getLogger()
@@ -19,18 +19,13 @@ object ChatIdentity {
     private val _delegations = MutableStateFlow<List<String>>(emptyList())
     val delegations = _delegations.asStateFlow()
 
-    fun localId(): String = runCatching { Minecraft.getInstance().user.profileId.toString() }.getOrDefault("")
+    fun localId(): String =
+        FrostAuthService.uid ?: runCatching { Minecraft.getInstance().user.profileId.toString() }.getOrDefault("")
 
     fun selfId(): String = _actAs.value ?: localId()
 
-    fun refreshDelegations() = PolyPlusClient.SCOPE.launch {
-        GroupsApi.delegations()
-            .onSuccess { owners ->
-                _delegations.value = owners
-                PlayerNamesRepository.resolve(owners)
-                if (_actAs.value !in owners) switchTo(null)
-            }
-            .onFailure { LOGGER.error("Failed to load chat delegations", it) }
+    fun refreshDelegations() {
+        _delegations.value = emptyList()
     }
 
     fun switchTo(owner: String?) {

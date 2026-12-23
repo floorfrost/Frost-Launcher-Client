@@ -470,8 +470,8 @@ private fun CenterColumn(modifier: Modifier, actions: MenuActions) {
         MainLogo()
         Spacer(Modifier.height(16.dp))
         Box(contentAlignment = Alignment.Center) {
-            Text("ONECLIENT", modifier = Modifier.offset(y = 3.dp), color = PolyTheme.current.onMediaShadow.copy(alpha = WORDMARK_SHADOW_ALPHA), style = PolyTheme.current.typography.body.copy(fontSize = 42.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.5.sp, fontFamily = Outfit), textAlign = TextAlign.Center)
-            Text("ONECLIENT", color = PolyTheme.current.onMedia, style = PolyTheme.current.typography.body.copy(fontSize = 42.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.5.sp, fontFamily = Outfit), textAlign = TextAlign.Center)
+            Text("FROST LAUNCHER", modifier = Modifier.offset(y = 3.dp), color = PolyTheme.current.onMediaShadow.copy(alpha = WORDMARK_SHADOW_ALPHA), style = PolyTheme.current.typography.body.copy(fontSize = 36.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.0.sp, fontFamily = Outfit), textAlign = TextAlign.Center)
+            Text("FROST LAUNCHER", color = PolyTheme.current.onMedia, style = PolyTheme.current.typography.body.copy(fontSize = 36.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.0.sp, fontFamily = Outfit), textAlign = TextAlign.Center)
         }
         Spacer(Modifier.height(48.dp))
         Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -491,8 +491,19 @@ private fun CenterColumn(modifier: Modifier, actions: MenuActions) {
 @Composable
 private fun MainLogo() {
     Box(Modifier.size(96.dp), contentAlignment = Alignment.Center) {
-        Icon(ASSETS + "logo.svg", PolyTheme.current.onMediaShadow.copy(alpha = WORDMARK_SHADOW_ALPHA), Modifier.size(96.dp).offset(y = 3.dp))
-        Icon(ASSETS + "logo.svg", PolyTheme.current.onMedia, Modifier.size(96.dp))
+        val bitmap = remember { MainMenuRasterAssets.loadNow(ASSETS + "frost-icon.png") }
+        if (bitmap != null) {
+            Image(
+                bitmap = bitmap,
+                contentDescription = "Frost Launcher",
+                modifier = Modifier.size(96.dp),
+                contentScale = ContentScale.Fit,
+                filterQuality = FilterQuality.High,
+            )
+        } else {
+            Icon(ASSETS + "logo.svg", PolyTheme.current.onMediaShadow.copy(alpha = WORDMARK_SHADOW_ALPHA), Modifier.size(96.dp).offset(y = 3.dp))
+            Icon(ASSETS + "logo.svg", PolyTheme.current.onMedia, Modifier.size(96.dp))
+        }
     }
 }
 
@@ -723,7 +734,12 @@ private fun Footer(modifier: Modifier, screen: Screen, edgeX: (Float) -> Dp, edg
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Icon(ASSETS + "footer-logo.svg", PolyTheme.current.onMedia, Modifier.size(25.dp))
+            val footerMark = remember { MainMenuRasterAssets.loadNow(ASSETS + "frost-icon.png") }
+            if (footerMark != null) {
+                Image(footerMark, contentDescription = null, modifier = Modifier.size(22.dp), contentScale = ContentScale.Fit, filterQuality = FilterQuality.High)
+            } else {
+                Icon(ASSETS + "footer-logo.svg", PolyTheme.current.onMedia, Modifier.size(25.dp))
+            }
             FooterBrandText(platformLabel(), secondary = PolyTheme.current.onMedia.copy(alpha = FOOTER_MUTED_ALPHA))
         }
         CopyrightText(

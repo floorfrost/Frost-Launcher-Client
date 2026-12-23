@@ -11,6 +11,7 @@ import org.polyfrost.polyplus.client.cosmetics.CosmeticCatalog
 import org.polyfrost.polyplus.client.cosmetics.CosmeticStore
 import org.polyfrost.polyplus.client.cosmetics.FeaturedItems
 import org.polyfrost.polyplus.client.cosmetics.MojangCapeState
+import org.polyfrost.polyplus.client.cosmetics.capes.PolyPlusCapeSource
 import org.polyfrost.polyplus.client.cosmetics.outfits.LibraryState
 import org.polyfrost.polyplus.client.cosmetics.outfits.OutfitLibrary
 import org.polyfrost.polyplus.client.cosmetics.outfits.SkinLibrary
@@ -44,45 +45,6 @@ internal class WardrobeStoreData {
     }
 
     suspend fun load() {
-        loading = true
-        featuredLoading = true
-        val types = CosmeticType.entries.filter { it != CosmeticType.Unknown }
-        coroutineScope {
-            launch {
-                val featuredFetched = async { FeaturedItems.load() }
-                val popularFetched = async {
-                    CosmeticStore.search(perPage = FEATURED_ROW_SIZE, sort = CosmeticStore.Sort.Popularity).getOrNull()
-                }
-                val newestFetched = async {
-                    CosmeticStore.search(perPage = FEATURED_ROW_SIZE, sort = CosmeticStore.Sort.Newest).getOrNull()
-                }
-                val bundlesFetched = async { BundleCatalog.search(perPage = FEATURED_ROW_SIZE).getOrNull() }
-                val picks = featuredFetched.await()
-                val popularResponse = popularFetched.await()
-                val newestResponse = newestFetched.await()
-                val bundlesResponse = bundlesFetched.await()
-                // Set together: the grid keeps its scroll position, so a row added above the others later would start off screen.
-                featured = picks
-                popularResponse?.let { response -> popular = response.results.filter { it.type != CosmeticType.Unknown } }
-                newestResponse?.let { response -> newest = response.results.filter { it.type != CosmeticType.Unknown } }
-                bundlesResponse?.let { response -> bundles = response.bundles.filter { it.purchasable } }
-                featuredFailed = popularResponse == null && newestResponse == null && bundlesResponse == null
-                featuredLoading = false
-            }
-            for (type in types) {
-                launch {
-                    val fetched = searchAll(type)
-                    val previous = byType[type]
-                    val results = when {
-                        fetched == null -> previous
-                        fetched.partial && previous != null -> previous
-                        else -> fetched.items
-                    }
-                    if (results != null) byType = byType + (type to results)
-                    failedTypes = if (results == null) failedTypes + type else failedTypes - type
-                }
-            }
-        }
         featuredLoading = false
         loading = false
     }
@@ -111,9 +73,9 @@ private const val FEATURED_ROW_SIZE = 6
 
 private const val MAX_STORE_PAGES = 10
 
-private const val STORE_LOADING = "Loading the store..."
+private const val STORE_LOADING = "Loading Frost Wardrobe..."
 
-private const val STORE_FAILED = "Couldn't reach the PolyPlus store."
+private const val STORE_FAILED = "Could not load Frost Wardrobe."
 
 internal const val CONSENT_NOTE_ID = "polyplus-consent"
 
@@ -133,43 +95,27 @@ internal fun buildWardrobeEntries(
     val needle = query.trim()
     fun matches(name: String) = needle.isEmpty() || name.contains(needle, ignoreCase = true)
     fun owned(type: CosmeticType) = items.filter { it.owned && it.type == type && matches(it.name) }
-    fun shop(type: CosmeticType) = store.byType[type].orEmpty()
-        .filter { !it.fullyOwned(ownedIds) && matches(it.name) }
-        .sortedFor(sort)
 
     val entries = mutableListOf<WardrobeEntry>()
     when (section) {
-        WardrobeSection.Featured -> {
-            val popular = store.popular.filter { matches(it.name) }
-            val newest = store.newest.filter { matches(it.name) }
-            val bundles = store.bundles.filter { matches(it.name) }
-            val picks = store.featured.filter { matches(it.name) && !it.fullyOwned(ownedIds) }
-            if (picks.isNotEmpty()) {
-                entries += WardrobeEntry.Divider("Featured", anchor = true)
-                picks.mapTo(entries) { WardrobeEntry.Shop(it, "featured") }
-            }
-            if (popular.isNotEmpty()) {
-                entries += WardrobeEntry.Divider("Popular", anchor = true)
-                popular.mapTo(entries) { WardrobeEntry.Shop(it, "popular") }
-            }
-            if (newest.isNotEmpty()) {
-                entries += WardrobeEntry.Divider("New", anchor = true)
-                newest.mapTo(entries) { WardrobeEntry.Shop(it, "new") }
-            }
-            if (bundles.isNotEmpty()) {
-                entries += WardrobeEntry.Divider("Bundles", anchor = true)
-                bundles.mapTo(entries) { WardrobeEntry.Bundle(it) }
-            }
-            if (entries.isEmpty()) {
-                entries += WardrobeEntry.Note(
-                    "featured",
-                    when {
-                        store.featuredLoading -> STORE_LOADING
-                        store.featuredFailed -> STORE_FAILED
-                        else -> "Nothing featured right now."
-                    },
-                )
-            }
+        WardrobeSection.Capes -> {
+            val frostCapes = PolyPlusCapeSource.owned().filter { matches(it.name) }
+            entries += WardrobeEntry.LibraryHeader(
+                WardrobeSection.Capes,
+                "Add custom PNG or animated GIF capes, or equip Mojang capes.",
+                action = "Add cape",
+            )
+            val activeName = frostCapes.firstOrNull { it.equipped }?.name
+                ?: items.firstOrNull { it.type == CosmeticType.Cape && it.equipped }?.let { capeName(it) }
+            entries += capeEntries(
+                polyPlus = frostCapes.map { WardrobeEntry.SourceCape(it) } + owned(CosmeticType.Cape).map { WardrobeEntry.Owned(it) },
+                polyPlusEmpty = "No Frost custom capes yet. Click Add cape to upload a PNG or GIF cape.",
+                polyPlusCape = activeName,
+                mojangState = mojangState,
+                matches = ::matches,
+                online = polyPlusAvailable,
+                otherCape = otherCape,
+            )
         }
 
         WardrobeSection.Outfits -> {
@@ -210,7 +156,7 @@ internal fun buildWardrobeEntries(
             val library = SkinLibrary.skins
             entries += WardrobeEntry.LibraryHeader(
                 WardrobeSection.Skins,
-                "${library.size} of ${SkinLibrary.limit} saved. Every skin you wear is saved here automatically.",
+                "Frost Community and custom skins (${library.size} available).",
                 action = "Add skin",
             )
             when (val state = SkinLibrary.state) {
@@ -241,49 +187,22 @@ internal fun buildWardrobeEntries(
             if (ownedEmotes.isNotEmpty()) {
                 entries += WardrobeEntry.Divider("Your emotes", anchor = true)
                 ownedEmotes.mapTo(entries) { WardrobeEntry.Owned(it) }
-            }
-            shop(CosmeticType.Emote)
-                .groupBy { info -> info.tags.category.firstOrNull()?.replaceFirstChar { it.uppercase() } ?: "More emotes" }
-                .forEach { (category, infos) ->
-                    entries += WardrobeEntry.Divider(category, anchor = true)
-                    infos.mapTo(entries) { WardrobeEntry.Shop(it, "emote") }
-                }
-            if (entries.all { it is WardrobeEntry.Banner }) {
-                entries += WardrobeEntry.Note(
-                    "emotes",
-                    when {
-                        CosmeticType.Emote in store.failedTypes -> STORE_FAILED
-                        store.loading -> "Loading emotes..."
-                        else -> "No emotes found."
-                    },
-                )
+            } else {
+                entries += WardrobeEntry.Note("emotes", "No unlocked emotes in this profile.")
             }
         }
 
-        WardrobeSection.Cosmetics -> for (type in WARDROBE_COSMETIC_TYPES) {
-            val ownedItems = owned(type)
-            val shopItems = shop(type)
-            if (type == CosmeticType.Cape) {
+        WardrobeSection.Cosmetics -> {
+            for (type in WARDROBE_COSMETIC_TYPES) {
+                if (type == CosmeticType.Cape) continue
+                val ownedItems = owned(type)
+                if (ownedItems.isEmpty()) continue
                 entries += WardrobeEntry.Divider(type.displayName, anchor = true)
-                entries += capeEntries(
-                    polyPlus = ownedItems.map { WardrobeEntry.Owned(it) } + shopItems.map { WardrobeEntry.Shop(it, type.serializedName) },
-                    polyPlusEmpty = when {
-                        CosmeticType.Cape in store.failedTypes -> STORE_FAILED
-                        store.loading -> STORE_LOADING
-                        else -> "No PolyPlus capes found."
-                    },
-                    polyPlusCape = items.firstOrNull { it.type == CosmeticType.Cape && it.equipped }?.let { capeName(it) },
-                    mojangState = mojangState,
-                    matches = ::matches,
-                    online = polyPlusAvailable,
-                    otherCape = otherCape,
-                )
-                continue
+                ownedItems.mapTo(entries) { WardrobeEntry.Owned(it) }
             }
-            if (ownedItems.isEmpty() && shopItems.isEmpty()) continue
-            entries += WardrobeEntry.Divider(type.displayName, anchor = true)
-            ownedItems.mapTo(entries) { WardrobeEntry.Owned(it) }
-            shopItems.mapTo(entries) { WardrobeEntry.Shop(it, type.serializedName) }
+            if (entries.isEmpty()) {
+                entries += WardrobeEntry.Note("cosmetics", "Switch to Skins or Capes to customize your player appearance.")
+            }
         }
     }
     return entries

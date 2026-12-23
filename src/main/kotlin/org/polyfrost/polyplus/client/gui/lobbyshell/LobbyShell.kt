@@ -32,7 +32,6 @@ import org.polyfrost.oneconfig.api.ui.v1.keybind.TextInputFocus
 import org.polyfrost.polyplus.client.PolyPlusLobbyConfig
 import org.polyfrost.polyplus.client.PolyPlusMainMenuConfig
 import org.polyfrost.polyplus.client.PolyPlusRecentServers
-import org.polyfrost.polyplus.client.events.EventsRepository
 import org.polyfrost.polyplus.client.featured.FeaturedServers
 import org.polyfrost.polyplus.client.featured.ServerFolders
 import org.polyfrost.polyplus.client.featured.normalizeServerAddress
@@ -61,10 +60,7 @@ internal enum class LobbyPage(val frosted: Boolean) {
     Multiplayer(true),
     Singleplayer(true),
     Replays(true),
-    Marketplace(true),
     Social(true),
-    Events(true),
-    Stats(true),
     News(true),
     Settings(true),
     ;
@@ -77,7 +73,6 @@ internal enum class LobbyPage(val frosted: Boolean) {
             Wardrobe -> PolyPlusMainMenuConfig.hideMainMenuCosmetics
             Social -> PolyPlusMainMenuConfig.hideMainMenuSocial
             Replays -> !ReplayLibrary.enabled
-            Events -> EventsRepository.running().isEmpty()
             else -> false
         }
 }
@@ -148,7 +143,6 @@ internal class LobbyShell(private val screen: Screen, firstPage: LobbyPage, val 
         if (ReplayLibrary.enabled) ReplayLibrary.reload()
         show(page)
         feed.pull()
-        EventsRepository.refresh()
     }
 
     fun close() {
@@ -164,7 +158,6 @@ internal class LobbyShell(private val screen: Screen, firstPage: LobbyPage, val 
 
     fun tick() {
         servers.tick()
-        EventsRepository.refresh()
     }
 
     fun finishSetup() {
@@ -239,9 +232,7 @@ internal class LobbyShell(private val screen: Screen, firstPage: LobbyPage, val 
         if (id != profileId) {
             profileId = id
             profileVersion++
-            EventsRepository.reset()
-            EventsRepository.refresh()
-            if (page == LobbyPage.Wardrobe || page == LobbyPage.Events) show(LobbyPage.Home)
+            if (page == LobbyPage.Wardrobe) show(LobbyPage.Home)
             LobbyScene.reload()
         }
     }

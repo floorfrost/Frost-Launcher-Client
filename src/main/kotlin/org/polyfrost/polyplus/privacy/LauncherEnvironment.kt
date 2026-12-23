@@ -11,7 +11,7 @@ import java.util.concurrent.TimeUnit
 
 object LauncherEnvironment {
     private const val BRAND_PROPERTY = "minecraft.launcher.brand"
-    private const val BRAND = "OneClient"
+    private const val BRAND = "Frost Launcher"
 
     private const val MARKER_PROPERTY = "polyplus.launcher"
     private const val MARKER_ENV = "POLYPLUS_LAUNCHER"
@@ -22,7 +22,7 @@ object LauncherEnvironment {
 
     val isOneClient: Boolean by lazy {
         when (override()) {
-            "oneclient" -> true
+            "oneclient", "frost", "frostlauncher" -> true
             "standalone" -> false
             else -> brandIsOneClient() || launcherDir != null
         }
@@ -74,8 +74,10 @@ object LauncherEnvironment {
     private fun override(): String? =
         (System.getProperty(MARKER_PROPERTY) ?: System.getenv(MARKER_ENV))?.trim()?.lowercase()?.takeIf { it.isNotEmpty() }
 
-    private fun brandIsOneClient(): Boolean =
-        System.getProperty(BRAND_PROPERTY)?.trim().equals(BRAND, ignoreCase = true)
+    private fun brandIsOneClient(): Boolean {
+        val value = System.getProperty(BRAND_PROPERTY)?.trim()?.lowercase() ?: return false
+        return value == BRAND.lowercase() || value == "frost" || value == "frostlauncher" || value == "oneclient"
+    }
 
     private fun findLauncherDir(): File? {
         var dir: File? = runCatching { FabricLoader.getInstance().gameDir.toFile().absoluteFile }.getOrNull()

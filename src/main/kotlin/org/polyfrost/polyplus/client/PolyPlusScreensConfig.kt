@@ -7,13 +7,13 @@ import org.polyfrost.polyplus.PolyPlusConstants
 
 object PolyPlusScreensConfig : Config(
     "${PolyPlusConstants.ID}-screens.json",
-    "Screens (OneClient)",
+    "Screens (Frost Launcher)",
     Category.OTHER,
 ) {
     @JvmStatic
     @Switch(
         title = "Settings",
-        description = "Uses OneClient's settings, controls and resource packs pages.",
+        description = "Uses Frost Launcher's settings, controls and resource packs pages.",
         subcategory = "Screens",
     )
     var customSettings = false
@@ -21,7 +21,7 @@ object PolyPlusScreensConfig : Config(
     @JvmStatic
     @Switch(
         title = "Create and edit world",
-        description = "Uses OneClient's screens for making and editing worlds.",
+        description = "Uses Frost Launcher's screens for making and editing worlds.",
         subcategory = "Screens",
     )
     var customWorlds = true
@@ -29,7 +29,7 @@ object PolyPlusScreensConfig : Config(
     @JvmStatic
     @Switch(
         title = "Connecting",
-        description = "Uses OneClient's screens while joining and leaving servers and worlds.",
+        description = "Uses Frost Launcher's screens while joining and leaving servers and worlds.",
         subcategory = "Screens",
     )
     var customConnecting = true
@@ -38,7 +38,7 @@ object PolyPlusScreensConfig : Config(
     //? if > 1.8.9 {
     @Switch(
         title = "Realms",
-        description = "Uses OneClient's Realms screens.",
+        description = "Uses Frost Launcher's Realms screens.",
         subcategory = "Screens",
     )
     //?} else {

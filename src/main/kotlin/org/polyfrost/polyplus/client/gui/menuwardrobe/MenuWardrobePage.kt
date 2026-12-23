@@ -58,6 +58,10 @@ import org.polyfrost.polyplus.client.cosmetics.MojangCapeState
 import org.polyfrost.polyplus.client.cosmetics.colors.ColourSaves
 import org.polyfrost.polyplus.client.cosmetics.outfits.OutfitLibrary
 import org.polyfrost.polyplus.client.cosmetics.outfits.SkinLibrary
+import org.polyfrost.polyplus.client.frost.FrostAuthService
+import org.polyfrost.polyplus.client.frost.FrostCosmeticsService
+import org.polyfrost.polyplus.client.gui.FrostAccountBanner
+import org.polyfrost.polyplus.client.gui.FrostAccountSignInCard
 import org.polyfrost.polyplus.client.gui.lobbyshell.ConsentStep
 import org.polyfrost.polyplus.client.gui.lobbyshell.CustomizeKit
 import org.polyfrost.polyplus.client.gui.lobbyshell.LobbyLayout
@@ -137,13 +141,13 @@ private fun sideScrim() = Brush.horizontalGradient(
 )
 
 @Composable
-internal fun WardrobePage(onBack: () -> Unit, onMarketplace: () -> Unit) {
+internal fun WardrobePage(onBack: () -> Unit) {
     var consent by rememberOnlineConsent()
-    WardrobeContent(consent, onBack, onMarketplace) { consent = true }
+    WardrobeContent(consent, onBack) { consent = true }
 }
 
 @Composable
-private fun WardrobeContent(online: Boolean, onBack: () -> Unit, onMarketplace: () -> Unit, onAccepted: () -> Unit) {
+private fun WardrobeContent(online: Boolean, onBack: () -> Unit, onAccepted: () -> Unit) {
     var refreshKey by remember { mutableIntStateOf(0) }
     var status by remember { mutableStateOf<String?>(null) }
     var loadState by remember { mutableStateOf(CosmeticLoadProgress.snapshot()) }
@@ -156,8 +160,8 @@ private fun WardrobeContent(online: Boolean, onBack: () -> Unit, onMarketplace: 
     val overTryBar by tryBarHover.collectIsHoveredAsState()
     var selection by remember { mutableStateOf<WardrobeSelection?>(null) }
     var wheelSlot by remember { mutableStateOf<Int?>(null) }
-    var historyKey by remember { mutableIntStateOf(0) }
     var consentCard by remember { mutableStateOf(true) }
+    var signingInFrost by remember { mutableStateOf(false) }
     var auraColor by remember { mutableStateOf(CosmeticCatalog.getParticleColor(ClientPlatform.localPlayerUuid())) }
     var liveScene by remember { mutableStateOf(LobbyScene.showing()) }
     val store = remember { WardrobeStoreData() }
@@ -165,14 +169,18 @@ private fun WardrobeContent(online: Boolean, onBack: () -> Unit, onMarketplace: 
     val rotation = remember { PreviewRotation(FRONT_YAW) }
 
     LaunchedEffect(online) {
-        if (online) PolyPlusClient.refreshCosmeticsIfNeeded() else drawer.open(DrawerPage.Slot(CosmeticType.Cape))
+        if (online) PolyPlusClient.refreshCosmeticsIfNeeded()
         MojangCapeService.refreshIfNeeded()
+        SkinLibrary.refreshIfNeeded()
         while (true) {
             loadState = CosmeticLoadProgress.snapshot()
             liveScene = LobbyScene.showing()
             refreshKey++
             delay(if (loadState.ready || !online) 1_500L else 200L)
         }
+    }
+    LaunchedEffect(FrostAuthService.session?.uid) {
+        if (FrostAuthService.isSignedIn) signingInFrost = false
     }
     LaunchedEffect(refreshKey) { auraColor = CosmeticCatalog.getParticleColor(ClientPlatform.localPlayerUuid()) }
     LaunchedEffect(hoverLeft, overTryBar) {
@@ -182,14 +190,10 @@ private fun WardrobeContent(online: Boolean, onBack: () -> Unit, onMarketplace: 
         hoverLeft = false
     }
     val view = drawer.view
-    val pickerType = drawer.slotType ?: CosmeticType.Emote.takeIf { view == WardrobeView.Wheel }
+    val pickerType = drawer.slotType
     LaunchedEffect(view) {
         when (view) {
-            WardrobeView.Outfits -> OutfitLibrary.refreshIfNeeded(reload = true)
-            WardrobeView.Skins -> {
-                SkinLibrary.refreshIfNeeded()
-                OutfitLibrary.refreshIfNeeded()
-            }
+            WardrobeView.Skins -> SkinLibrary.refreshIfNeeded()
             else -> Unit
         }
     }
@@ -280,20 +284,17 @@ private fun WardrobeContent(online: Boolean, onBack: () -> Unit, onMarketplace: 
     fun refresh() {
         retryLoad()
         PolyPlusClient.SCOPE.launch { MojangCapeService.refresh() }
-        if (online && view == WardrobeView.Outfits) PolyPlusClient.SCOPE.launch { OutfitLibrary.refresh() }
         if (online && view == WardrobeView.Skins) {
             PolyPlusClient.SCOPE.launch {
                 SkinLibrary.refresh()
-                OutfitLibrary.refresh()
             }
         }
         refreshKey++
-        historyKey++
-        status = if (online) "Refreshing cosmetic data..." else "Refreshing your Minecraft capes..."
+        status = if (online) "Refreshing Frost Wardrobe..." else "Refreshing your Minecraft capes..."
     }
 
     fun pickerModel(type: CosmeticType): PickerModel {
-        val wheelPicking = view == WardrobeView.Wheel && type == CosmeticType.Emote
+        val wheelPicking = false
         val entries = items.filter { it.type == type && it.owned }.map { PickerEntry("item-${it.key.tag}", it.name, it.equipped, it) }
         val chosen = entries.firstOrNull { it.item != null && it.item.key == selectedItem?.key && it.item.type == selectedItem.type }
             .takeUnless { wheelPicking }
@@ -328,7 +329,6 @@ private fun WardrobeContent(online: Boolean, onBack: () -> Unit, onMarketplace: 
                 targetItem?.let(::toggle)
             },
             onClose = drawer::back,
-            onMarketplace = onMarketplace.takeIf { online },
             aura = AuraChoice(
                 auraColor,
                 onPreview = { color ->
@@ -370,6 +370,21 @@ private fun WardrobeContent(online: Boolean, onBack: () -> Unit, onMarketplace: 
     val groups = remember(items, mojangCapes, online) { railGroups(items, mojangCapes, online) }
 
     fun wearing(type: CosmeticType): SlotWearing {
+        if (type == CosmeticType.Cape) {
+            val activeFrost = FrostCosmeticsService.equippedCapeId?.let { id -> FrostCosmeticsService.capes.firstOrNull { it.id == id } }
+            if (activeFrost != null) {
+                return SlotWearing(activeFrost.name) {
+                    PolyPlusClient.SCOPE.launch {
+                        FrostCosmeticsService.equipCape(null)
+                        ClientPlatform.runOnMain { completed("Unequipped ${activeFrost.name}") }
+                    }
+                }
+            }
+            val mojangActive = mojangCapes.firstOrNull { it.active }
+            if (mojangActive != null) {
+                return SlotWearing(mojangActive.name, null)
+            }
+        }
         val slot = groups.asSequence().flatMap { it.slots }.firstOrNull { it.type == type }
         val item = slot?.item
         val action: (() -> Unit)? = when {
@@ -445,11 +460,7 @@ private fun WardrobeContent(online: Boolean, onBack: () -> Unit, onMarketplace: 
         }
         EquippedRail(
             groups = groups,
-            title = when {
-                !online -> "Capes"
-                loadState.ready -> "Equipped"
-                else -> loadState.failure ?: loadState.label
-            },
+            title = "Wardrobe",
             activeType = drawer.slotType,
             onBack = onBack,
             onRefresh = ::refresh,
@@ -472,9 +483,17 @@ private fun WardrobeContent(online: Boolean, onBack: () -> Unit, onMarketplace: 
                     drawer,
                     top = {
                         when {
-                            online -> OutfitPanel(onStatus = { status = it }, modifier = Modifier.fillMaxWidth().height(OutfitRowHeight))
+                            signingInFrost -> FrostAccountSignInCard(
+                                title = "Sign in to Frost",
+                                subtitle = "Sign in to sync skins & custom capes.",
+                                onBack = { signingInFrost = false },
+                            )
+                            online -> FrostAccountBanner(
+                                onOpenSignIn = { signingInFrost = true },
+                                modifier = Modifier.fillMaxWidth(),
+                            )
                             consentCard -> ConsentStep(
-                                "Cosmetics and outfits need online services.",
+                                "Frost skins and capes need online services.",
                                 Modifier.fillMaxWidth(),
                                 { consentCard = false },
                                 onAccepted,
@@ -482,16 +501,8 @@ private fun WardrobeContent(online: Boolean, onBack: () -> Unit, onMarketplace: 
                             else -> CapesOnlyPanel({ consentCard = true }, Modifier.fillMaxWidth())
                         }
                     },
-                    bottom = when {
-                        !online -> null
-                        loadState.ready -> {
-                            { SeasonalBundlePanel(items, onMarketplace, Modifier.fillMaxWidth()) }
-                        }
-                        else -> {
-                            { Box(Modifier.fillMaxWidth().height(LoadingHeight)) { CosmeticsLoadingScreen(loadState, ::retryLoad) } }
-                        }
-                    },
-                    libraries = online,
+                    bottom = null,
+                    libraries = online && !signingInFrost,
                 )
                 is DrawerPage.Slot -> if (page.type == CosmeticType.Cape) {
                     CapesPage(
@@ -521,12 +532,10 @@ private fun WardrobeContent(online: Boolean, onBack: () -> Unit, onMarketplace: 
                 is DrawerPage.Library -> LibraryPage(
                     view = page.view,
                     selection = selection,
-                    wheelSlot = wheelSlot,
-                    wheelPicker = pickerModel(CosmeticType.Emote).takeIf { page.view == WardrobeView.Wheel },
+                    wheelSlot = null,
+                    wheelPicker = null,
                     store = store,
-                    ownedIds = ownedIds,
                     refreshKey = refreshKey,
-                    historyKey = historyKey,
                     actions = DrawerActions(
                         onSelect = { selection = it },
                         onSelectSlot = { wheelSlot = it },

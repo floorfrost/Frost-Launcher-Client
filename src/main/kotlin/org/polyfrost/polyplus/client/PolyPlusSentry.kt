@@ -210,6 +210,12 @@ object PolyPlusSentry {
 
     @Synchronized
     fun initialize() {
+        // Upstream Polyfrost Sentry reporting is intentionally disabled in the Frost Launcher Client fork.
+        return
+    }
+
+    @Suppress("unused")
+    private fun initializeUpstreamDisabled() {
         if (!PrivacyConsent.allowsCrashReports()) return
         if (!started.compareAndSet(false, true)) return
 

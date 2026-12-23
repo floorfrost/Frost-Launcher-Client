@@ -31,7 +31,6 @@ import org.polyfrost.design.ui.components.TextField
 import org.polyfrost.design.ui.components.themedSurface
 import org.polyfrost.design.ui.theme.PolyTheme
 import org.polyfrost.polyplus.client.PolyPlusClient
-import org.polyfrost.polyplus.client.gui.REFERRAL_CODE
 import org.polyfrost.polyplus.client.gui.SocialSuccessText
 import org.polyfrost.polyplus.client.gui.events.CouponCode
 import org.polyfrost.polyplus.client.gui.events.rewardTitle
@@ -40,6 +39,7 @@ import org.polyfrost.polyplus.client.network.http.GiftCodesApi
 import org.polyfrost.polyplus.client.network.http.SocialApi
 import org.polyfrost.polyplus.client.network.http.responses.EventGrant
 import org.polyfrost.polyplus.client.network.http.responses.EventReward
+import org.polyfrost.polyplus.client.network.http.responses.ReferralRedeemed
 import org.polyfrost.polyplus.client.network.http.responses.RewardType
 import org.polyfrost.polyplus.client.social.FriendsRepository
 import org.polyfrost.polyplus.client.social.toUserMessage
@@ -105,7 +105,7 @@ internal fun RedeemCodePanel(onClose: () -> Unit, modifier: Modifier, framed: Bo
         val rewards = granted
         if (referred) {
             Text("Referral code used", color = SocialSuccessText, style = theme.typography.body.copy(fontWeight = FontWeight.Medium))
-            Text("You and your friend are now friends on OneClient.", color = theme.textColorSecondary, style = theme.typography.small)
+            Text("You and your friend are now friends on Frost Launcher.", color = theme.textColorSecondary, style = theme.typography.small)
             TextButton("Redeem another code", { referred = false }, style = ControlStyle.Secondary, fillWidth = true, sound = null)
         } else if (rewards != null) {
             Text("Code redeemed", color = SocialSuccessText, style = theme.typography.body.copy(fontWeight = FontWeight.Medium))
@@ -185,7 +185,7 @@ private suspend fun redeemCode(code: String, account: UUID): Result<List<EventGr
     fun failed(message: String) = Result.failure<List<EventGrant>?>(IllegalStateException(message))
 
     // Referral first: an unknown gift code counts towards a lockout shared by everyone on the same address.
-    val referral = code.uppercase().takeIf(REFERRAL_CODE::matches)?.let { SocialApi.redeemReferral(it) }
+    val referral = null as Result<ReferralRedeemed>?
     if (referral?.isSuccess == true) {
         FriendsRepository.refreshAll()
         return Result.success(null)

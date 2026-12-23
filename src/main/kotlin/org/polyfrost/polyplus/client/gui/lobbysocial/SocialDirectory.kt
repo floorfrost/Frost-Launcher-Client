@@ -33,6 +33,7 @@ import org.polyfrost.design.ui.components.ControlStyle
 import org.polyfrost.design.ui.components.IconButton
 import org.polyfrost.design.ui.components.TextButton
 import org.polyfrost.design.ui.components.TooltipPlacement
+import org.polyfrost.polyplus.client.gui.FrostAccountBanner
 import org.polyfrost.polyplus.client.gui.SelfStatusPicker
 import org.polyfrost.polyplus.client.gui.SocialTextPrimary
 import org.polyfrost.polyplus.client.gui.lobbyshell.leftColumn
@@ -100,6 +101,7 @@ private fun ThreadsColumn(state: SocialPageState, snapshot: SocialSnapshot, modi
                 clearable = false,
             )
         }
+        FrostAccountBanner()
         SelfStatusPicker(Modifier.fillMaxWidth())
         if (snapshot.delegations.isNotEmpty()) ChatAsPicker(state, snapshot)
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {

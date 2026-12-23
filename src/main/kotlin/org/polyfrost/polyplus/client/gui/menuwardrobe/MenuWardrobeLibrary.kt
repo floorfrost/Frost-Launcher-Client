@@ -28,7 +28,6 @@ import org.polyfrost.polyplus.client.gui.lobbyshell.PanelPageColumn
 import org.polyfrost.polyplus.client.gui.lobbyshell.PanelSection
 import org.polyfrost.polyplus.client.gui.wardrobe.AddSkinPanel
 import org.polyfrost.polyplus.client.gui.wardrobe.EmoteWheelEditor
-import org.polyfrost.polyplus.client.gui.wardrobe.HistoryScreen
 import org.polyfrost.polyplus.client.gui.wardrobe.WardrobeBanner
 import org.polyfrost.polyplus.client.gui.wardrobe.WardrobeGrid
 import org.polyfrost.polyplus.client.gui.wardrobe.WardrobeSection
@@ -43,10 +42,7 @@ private const val KEYBINDS_PAGE = "oneconfig:keybinds"
 private val WheelPickerHeight = 300.dp
 
 internal enum class WardrobeView(val label: String, val title: String, val icon: String) {
-    Outfits("Outfits", "Your outfits", "user-01"),
-    Skins("Skins", "Your skins", "image-01"),
-    Wheel("Emote wheel", "Emote wheel", "play-circle"),
-    History("History", "Purchase history", "clock"),
+    Skins("Skins", "Frost & Custom Skins", "image-01"),
 }
 
 internal class DrawerActions(
@@ -62,16 +58,11 @@ internal fun LibraryPage(
     wheelSlot: Int?,
     wheelPicker: PickerModel?,
     store: WardrobeStoreData,
-    ownedIds: Set<Int>,
     refreshKey: Int,
-    historyKey: Int,
     actions: DrawerActions,
 ) {
     when (view) {
-        WardrobeView.Outfits -> LibraryFrame { LibraryGrid(WardrobeSection.Outfits, selection, store, actions) }
         WardrobeView.Skins -> LibraryFrame { LibraryGrid(WardrobeSection.Skins, selection, store, actions) }
-        WardrobeView.Wheel -> WheelPane(wheelSlot, wheelPicker, refreshKey, actions)
-        WardrobeView.History -> LibraryFrame { HistoryScreen(ownedIds, historyKey, framed = false) }
     }
 }
 

@@ -1,0 +1,384 @@
+package org.polyfrost.polyplus.client.frost
+
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.put
+import org.apache.logging.log4j.LogManager
+import org.polyfrost.polyplus.client.PolyPlusClient
+import org.polyfrost.polyplus.client.cosmetics.colors.writeAtomically
+import org.polyfrost.polyplus.client.utils.ClientPlatform
+import org.polyfrost.polyplus.client.utils.runSuspendCatching
+import org.polyfrost.polyplus.libs.ktor.client.request.get
+import org.polyfrost.polyplus.libs.ktor.client.request.parameter
+import org.polyfrost.polyplus.libs.ktor.client.request.post
+import org.polyfrost.polyplus.libs.ktor.client.request.request
+import org.polyfrost.polyplus.libs.ktor.client.request.setBody
+import org.polyfrost.polyplus.libs.ktor.client.statement.bodyAsText
+import org.polyfrost.polyplus.libs.ktor.http.ContentType
+import org.polyfrost.polyplus.libs.ktor.http.HttpMethod
+import org.polyfrost.polyplus.libs.ktor.http.contentType
+import org.polyfrost.polyplus.libs.ktor.http.isSuccess
+import java.io.File
+import java.util.concurrent.atomic.AtomicBoolean
+
+@Serializable
+data class FrostSession(
+    val uid: String,
+    val email: String,
+    val displayName: String,
+    val idToken: String,
+    val refreshToken: String,
+    val expiresAtMs: Long,
+)
+
+object FrostAuthService {
+    private val LOGGER = LogManager.getLogger("Frost/Auth")
+    private val tokenMutex = Mutex()
+    private val initialized = AtomicBoolean(false)
+    private val sessionFile: File get() = File(FrostFirebaseConfig.dataDir(), "frost_auth.json")
+
+    var session by mutableStateOf<FrostSession?>(null)
+        private set
+
+    var initializing by mutableStateOf(false)
+        private set
+
+    var busy by mutableStateOf(false)
+        private set
+
+    var authError by mutableStateOf<String?>(null)
+
+    private val _sessionFlow = MutableStateFlow<FrostSession?>(null)
+    val sessionFlow = _sessionFlow.asStateFlow()
+
+    val isSignedIn: Boolean get() = session != null
+    val uid: String? get() = session?.uid
+    val friendCode: String get() = deriveFriendCode(session?.uid)
+
+    fun deriveFriendCode(uid: String?): String =
+        uid?.trim()?.take(8)?.uppercase().orEmpty()
+
+    fun initialize() {
+        if (!initialized.compareAndSet(false, true)) return
+        val saved = readSavedSession() ?: return
+        initializing = true
+        updateSession(saved, persist = false)
+        registerShutdownPresence()
+        PolyPlusClient.SCOPE.launch(Dispatchers.IO) {
+            try {
+                val token = refreshTokenLocked(saved)
+                if (token != null) {
+                    syncProfileAndPresence(session ?: saved)
+                    FrostCosmeticsService.onSignedIn()
+                    FrostSocialService.onSignedIn()
+                }
+            } finally {
+                initializing = false
+            }
+        }
+    }
+
+    suspend fun signIn(email: String, password: String): Result<FrostSession> = withContext(Dispatchers.IO) {
+        val cleanEmail = email.trim()
+        if (cleanEmail.isEmpty() || password.isEmpty()) {
+            return@withContext Result.failure(IllegalArgumentException("Enter your Frost email and password."))
+        }
+        busy = true
+        authError = null
+        try {
+            val payload = buildJsonObject {
+                put("email", cleanEmail)
+                put("password", password)
+                put("returnSecureToken", true)
+            }.toString()
+            val response = PolyPlusClient.HTTP.post("${FrostFirebaseConfig.AUTH_BASE}/accounts:signInWithPassword") {
+                parameter("key", FrostFirebaseConfig.API_KEY)
+                contentType(ContentType.Application.Json)
+                setBody(payload)
+            }
+            val text = response.bodyAsText()
+            if (!response.status.isSuccess()) {
+                val msg = extractFirebaseError(text)
+                authError = msg
+                return@withContext Result.failure(IllegalStateException(msg))
+            }
+            val obj = FrostFirebaseConfig.JSON.decodeFromString(JsonObject.serializer(), text)
+            val newUid = obj["localId"]?.jsonPrimitive?.content.orEmpty()
+            val idToken = obj["idToken"]?.jsonPrimitive?.content.orEmpty()
+            val refreshToken = obj["refreshToken"]?.jsonPrimitive?.content.orEmpty()
+            val expiresIn = obj["expiresIn"]?.jsonPrimitive?.content?.toLongOrNull() ?: 3600L
+            val resolvedName = fetchRtdbDisplayName(newUid, idToken)
+                ?: obj["displayName"]?.jsonPrimitive?.content?.takeIf { it.isNotBlank() }
+                ?: cleanEmail.substringBefore('@')
+            val next = FrostSession(
+                uid = newUid,
+                email = obj["email"]?.jsonPrimitive?.content ?: cleanEmail,
+                displayName = resolvedName,
+                idToken = idToken,
+                refreshToken = refreshToken,
+                expiresAtMs = System.currentTimeMillis() + expiresIn * 1000L,
+            )
+            updateSession(next, persist = true)
+            registerShutdownPresence()
+            syncProfileAndPresence(next)
+            FrostCosmeticsService.onSignedIn()
+            FrostSocialService.onSignedIn()
+            Result.success(next)
+        } catch (t: Throwable) {
+            val msg = t.message ?: "Could not sign in to Frost."
+            authError = msg
+            Result.failure(t)
+        } finally {
+            busy = false
+        }
+    }
+
+    suspend fun signUp(email: String, password: String, displayName: String): Result<FrostSession> = withContext(Dispatchers.IO) {
+        val cleanEmail = email.trim()
+        val cleanName = displayName.trim().ifEmpty { cleanEmail.substringBefore('@') }
+        if (cleanEmail.isEmpty() || password.length < 6) {
+            return@withContext Result.failure(IllegalArgumentException("Enter a valid email and a password with at least 6 characters."))
+        }
+        busy = true
+        authError = null
+        try {
+            val payload = buildJsonObject {
+                put("email", cleanEmail)
+                put("password", password)
+                put("returnSecureToken", true)
+            }.toString()
+            val response = PolyPlusClient.HTTP.post("${FrostFirebaseConfig.AUTH_BASE}/accounts:signUp") {
+                parameter("key", FrostFirebaseConfig.API_KEY)
+                contentType(ContentType.Application.Json)
+                setBody(payload)
+            }
+            val text = response.bodyAsText()
+            if (!response.status.isSuccess()) {
+                val msg = extractFirebaseError(text)
+                authError = msg
+                return@withContext Result.failure(IllegalStateException(msg))
+            }
+            val obj = FrostFirebaseConfig.JSON.decodeFromString(JsonObject.serializer(), text)
+            val newUid = obj["localId"]?.jsonPrimitive?.content.orEmpty()
+            val idToken = obj["idToken"]?.jsonPrimitive?.content.orEmpty()
+            val refreshToken = obj["refreshToken"]?.jsonPrimitive?.content.orEmpty()
+            val expiresIn = obj["expiresIn"]?.jsonPrimitive?.content?.toLongOrNull() ?: 3600L
+
+            runSuspendCatching {
+                val updatePayload = buildJsonObject {
+                    put("idToken", idToken)
+                    put("displayName", cleanName)
+                    put("returnSecureToken", false)
+                }.toString()
+                PolyPlusClient.HTTP.post("${FrostFirebaseConfig.AUTH_BASE}/accounts:update") {
+                    parameter("key", FrostFirebaseConfig.API_KEY)
+                    contentType(ContentType.Application.Json)
+                    setBody(updatePayload)
+                }
+            }
+
+            val next = FrostSession(
+                uid = newUid,
+                email = cleanEmail,
+                displayName = cleanName,
+                idToken = idToken,
+                refreshToken = refreshToken,
+                expiresAtMs = System.currentTimeMillis() + expiresIn * 1000L,
+            )
+            updateSession(next, persist = true)
+            registerShutdownPresence()
+            syncProfileAndPresence(next)
+            FrostCosmeticsService.onSignedIn()
+            FrostSocialService.onSignedIn()
+            Result.success(next)
+        } catch (t: Throwable) {
+            val msg = t.message ?: "Could not create Frost account."
+            authError = msg
+            Result.failure(t)
+        } finally {
+            busy = false
+        }
+    }
+
+    fun signOut() {
+        val prev = session
+        updateSession(null, persist = true)
+        FrostSocialService.onSignedOut()
+        FrostCosmeticsService.onSignedOut()
+        if (prev != null) {
+            PolyPlusClient.SCOPE.launch(Dispatchers.IO) {
+                runSuspendCatching {
+                    val token = if (prev.expiresAtMs > System.currentTimeMillis()) prev.idToken else null
+                    if (token != null) setOnlinePresence(prev.uid, token, online = false)
+                }
+            }
+        }
+    }
+
+    suspend fun validToken(): String? {
+        val current = session ?: return null
+        if (current.expiresAtMs - System.currentTimeMillis() > 60_000L) return current.idToken
+        return tokenMutex.withLock {
+            val latest = session ?: return@withLock null
+            if (latest.expiresAtMs - System.currentTimeMillis() > 60_000L) return@withLock latest.idToken
+            refreshTokenLocked(latest)
+        }
+    }
+
+    suspend fun setOnlineStatus(online: Boolean) {
+        val current = session ?: return
+        val token = validToken() ?: return
+        withContext(Dispatchers.IO) { setOnlinePresence(current.uid, token, online) }
+    }
+
+    private suspend fun refreshTokenLocked(current: FrostSession): String? = withContext(Dispatchers.IO) {
+        val response = runSuspendCatching {
+            val body = buildJsonObject {
+                put("grant_type", "refresh_token")
+                put("refresh_token", current.refreshToken)
+            }.toString()
+            PolyPlusClient.HTTP.post(FrostFirebaseConfig.SECURE_TOKEN_BASE) {
+                parameter("key", FrostFirebaseConfig.API_KEY)
+                contentType(ContentType.Application.Json)
+                setBody(body)
+            }
+        }.getOrNull() ?: return@withContext null
+
+        val text = runSuspendCatching { response.bodyAsText() }.getOrNull().orEmpty()
+        if (!response.status.isSuccess()) {
+            LOGGER.warn("Frost session token refresh failed ({}): signing out", response.status)
+            if (response.status.value == 400 || response.status.value == 401) {
+                updateSession(null, persist = true)
+                FrostSocialService.onSignedOut()
+            }
+            return@withContext null
+        }
+
+        val obj = runCatching { FrostFirebaseConfig.JSON.decodeFromString(JsonObject.serializer(), text) }.getOrNull()
+            ?: return@withContext null
+        val newIdToken = obj["id_token"]?.jsonPrimitive?.content ?: return@withContext null
+        val newRefresh = obj["refresh_token"]?.jsonPrimitive?.content ?: current.refreshToken
+        val expiresIn = obj["expires_in"]?.jsonPrimitive?.content?.toLongOrNull() ?: 3600L
+        val refreshed = current.copy(
+            idToken = newIdToken,
+            refreshToken = newRefresh,
+            expiresAtMs = System.currentTimeMillis() + expiresIn * 1000L,
+        )
+        updateSession(refreshed, persist = true)
+        newIdToken
+    }
+
+    private suspend fun fetchRtdbDisplayName(uid: String, idToken: String): String? = runSuspendCatching {
+        val resp = PolyPlusClient.HTTP.get("${FrostFirebaseConfig.RTDB_BASE}/frostUsers/$uid.json") {
+            parameter("auth", idToken)
+        }
+        if (!resp.status.isSuccess()) return@runSuspendCatching null
+        val obj = FrostFirebaseConfig.JSON.decodeFromString(JsonObject.serializer(), resp.bodyAsText())
+        obj["displayName"]?.jsonPrimitive?.content?.takeIf { it.isNotBlank() }
+    }.getOrNull()
+
+    private suspend fun syncProfileAndPresence(active: FrostSession) {
+        runSuspendCatching {
+            val now = System.currentTimeMillis()
+            val mcName = runCatching { ClientPlatform.localPlayerName() }.getOrDefault("")
+            val mcUuid = runCatching { ClientPlatform.localPlayerUuid().toString() }.getOrDefault("")
+            val payload = buildJsonObject {
+                put("uid", active.uid)
+                put("displayName", active.displayName)
+                put("displayNameLower", active.displayName.lowercase())
+                put("email", active.email)
+                put("emailLower", active.email.lowercase())
+                put("friendCode", deriveFriendCode(active.uid))
+                if (mcName.isNotBlank()) put("mcUsername", mcName)
+                if (mcUuid.isNotBlank()) put("mcUuid", mcUuid)
+                put("online", true)
+                put("lastSeen", now)
+                put("updatedAt", now)
+            }.toString()
+            PolyPlusClient.HTTP.request("${FrostFirebaseConfig.RTDB_BASE}/frostUsers/${active.uid}.json") {
+                method = HttpMethod.Patch
+                parameter("auth", active.idToken)
+                contentType(ContentType.Application.Json)
+                setBody(payload)
+            }
+        }
+    }
+
+    private suspend fun setOnlinePresence(uid: String, token: String, online: Boolean) {
+        runSuspendCatching {
+            val now = System.currentTimeMillis()
+            val payload = buildJsonObject {
+                put("online", online)
+                put("lastSeen", now)
+            }.toString()
+            PolyPlusClient.HTTP.request("${FrostFirebaseConfig.RTDB_BASE}/frostUsers/$uid.json") {
+                method = HttpMethod.Patch
+                parameter("auth", token)
+                contentType(ContentType.Application.Json)
+                setBody(payload)
+            }
+        }
+    }
+
+    private val shutdownRegistered = AtomicBoolean(false)
+    private fun registerShutdownPresence() {
+        if (!shutdownRegistered.compareAndSet(false, true)) return
+        Runtime.getRuntime().addShutdownHook(Thread({
+            val active = session ?: return@Thread
+            runCatching {
+                runBlocking {
+                    setOnlinePresence(active.uid, active.idToken, online = false)
+                }
+            }
+        }, "Frost-PresenceShutdown"))
+    }
+
+    private fun updateSession(next: FrostSession?, persist: Boolean) {
+        session = next
+        _sessionFlow.value = next
+        if (!persist) return
+        runCatching {
+            if (next == null) {
+                sessionFile.delete()
+            } else {
+                writeAtomically(sessionFile, FrostFirebaseConfig.JSON.encodeToString(FrostSession.serializer(), next))
+            }
+        }
+    }
+
+    private fun readSavedSession(): FrostSession? = runCatching {
+        if (!sessionFile.isFile) return null
+        FrostFirebaseConfig.JSON.decodeFromString(FrostSession.serializer(), sessionFile.readText())
+            .takeIf { it.uid.isNotBlank() && it.refreshToken.isNotBlank() }
+    }.getOrNull()
+
+    private fun extractFirebaseError(raw: String): String {
+        val code = runCatching {
+            val obj = FrostFirebaseConfig.JSON.decodeFromString(JsonObject.serializer(), raw)
+            (obj["error"] as? JsonObject)?.get("message")?.jsonPrimitive?.content.orEmpty()
+        }.getOrDefault("")
+        return when {
+            "INVALID_LOGIN_CREDENTIALS" in code || "INVALID_PASSWORD" in code || "EMAIL_NOT_FOUND" in code ->
+                "Incorrect email or password."
+            "EMAIL_EXISTS" in code -> "An account with this email already exists."
+            "WEAK_PASSWORD" in code -> "Password must be at least 6 characters."
+            "INVALID_EMAIL" in code -> "Enter a valid email address."
+            "TOO_MANY_ATTEMPTS" in code -> "Too many attempts. Try again in a few minutes."
+            code.isNotBlank() -> code
+            else -> "Authentication failed."
+        }
+    }
+}

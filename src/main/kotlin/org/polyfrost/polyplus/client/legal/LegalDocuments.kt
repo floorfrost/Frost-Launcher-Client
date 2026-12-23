@@ -34,10 +34,10 @@ data class LegalDocument(
 }
 
 object LegalDocuments {
-    const val TERMS_URL = "https://polyfrost.org/legal/terms"
-    const val PRIVACY_URL = "https://polyfrost.org/legal/privacy"
+    const val TERMS_URL = "https://github.com/floorfrost/Frost-Launcher-Client"
+    const val PRIVACY_URL = "https://github.com/floorfrost/Frost-Launcher-Client"
 
-    private const val DOCUMENT_URL = "https://data-v2.polyfrost.org/oneclient/tos.json"
+    private const val DOCUMENT_URL = "https://github.com/floorfrost/Frost-Launcher-Client"
 
     private val LOGGER = LogManager.getLogger("PolyPlus/Legal")
 
@@ -54,19 +54,15 @@ object LegalDocuments {
     private val cacheFile: File
         get() = File(FabricLoader.getInstance().gameDir.toFile(), "polyplus/terms.json")
 
-    suspend fun load(): Result<LegalDocument> {
-        val remote = runSuspendCatching {
-            val body = client.get(DOCUMENT_URL).bodyAsText()
-            val document = PolyPlusClient.JSON.decodeFromString(LegalDocument.serializer(), body)
-            require(document.terms.isNotBlank()) { "Terms document has no body" }
-            cache(body)
-            document
-        }
-        remote.onFailure { LOGGER.warn("Could not fetch the Terms of Service document; trying the cache", it) }
-        return remote.recoverCatching { error ->
-            cached() ?: throw error
-        }.onSuccess { PrivacyConsent.publishedVersions(it.version, it.resolvedPrivacyVersion) }
-    }
+    suspend fun load(): Result<LegalDocument> = Result.success(
+        LegalDocument(
+            version = 1,
+            privacyVersion = 1,
+            terms = "Frost Launcher Client connects to Mojang news and Frost Launcher Firebase services when online features are enabled.",
+            termsUrl = TERMS_URL,
+            privacyUrl = PRIVACY_URL,
+        ),
+    )
 
     private fun cache(body: String) {
         runCatching {

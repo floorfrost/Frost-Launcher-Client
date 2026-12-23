@@ -14,7 +14,7 @@ import org.polyfrost.polyplus.client.media.SystemMedia
 
 object PolyPlusPauseConfig : Config(
     "${PolyPlusConstants.ID}-pause.json",
-    "Pause Screen (OneClient)",
+    "Pause Screen (Frost Launcher)",
     Category.OTHER,
 ) {
     @Transient

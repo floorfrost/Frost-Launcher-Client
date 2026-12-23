@@ -8,7 +8,7 @@ import net.minecraft.client.Minecraft
 *///?}
 
 object OneClientWindowTitle {
-    private const val BRAND = "OneClient"
+    private const val BRAND = "Frost Launcher"
     private const val BRAND_PROPERTY = "minecraft.launcher.brand"
     private const val VERSION_PROPERTY = "minecraft.launcher.version"
 

@@ -67,7 +67,7 @@ object ClientWatermark {
     private const val LOGO_SIZE = 17f
     private const val GAP = 5f
     private const val WORDMARK_HEIGHT = 11f
-    private const val WORDMARK_WIDTH = WORDMARK_HEIGHT * (159f / 19f)
+    private const val WORDMARK_WIDTH = WORDMARK_HEIGHT * (224f / 19f)
 
     private const val SHADOW_OFFSET = 0.5f
     private const val SHADOW_ALPHA = 0.2f

@@ -40,89 +40,77 @@ import org.polyfrost.polyplus.client.cosmetics.capes.CapeProvider
 import org.polyfrost.polyplus.client.cosmetics.outfits.OutfitLibrary
 import org.polyfrost.polyplus.client.cosmetics.outfits.SkinLibrary
 import org.polyfrost.polyplus.client.cosmetics.sets.DiscoveredBonuses
+import org.polyfrost.polyplus.client.frost.FrostAuthService
+import org.polyfrost.polyplus.client.frost.FrostCosmeticsService
+import org.polyfrost.polyplus.client.gui.FrostAccountBanner
+import org.polyfrost.polyplus.client.gui.FrostAccountSignInCard
 import org.polyfrost.polyplus.client.gui.preview.PreviewRotation
-import org.polyfrost.polyplus.client.network.http.responses.BundleInfo
 import org.polyfrost.polyplus.client.network.http.responses.CosmeticGroupKey
-import org.polyfrost.polyplus.client.network.http.responses.CosmeticStoreInfo
 import org.polyfrost.polyplus.client.network.http.responses.CosmeticType
 
 @Composable
 internal fun WardrobeShell(
     items: List<CosmeticUiItem>,
     ownedIds: Set<Int>,
-    cart: List<CartEntry>,
     status: String?,
     variantPicks: Map<CosmeticGroupKey, Int>,
     auraColor: Int?,
-    historyReloadKey: Int,
     onStatus: (String) -> Unit,
     onRefresh: () -> Unit,
     onPreviewAuraColor: (Int) -> Unit,
     onSelectAuraColor: (Int?) -> Unit,
     onSelectVariant: (CosmeticGroupKey, Int) -> Unit,
     onEquip: (CosmeticUiItem) -> Unit,
-    onAddToCart: (CosmeticStoreInfo, CosmeticVariantUi) -> Unit,
-    onBuyNow: (CosmeticStoreInfo, CosmeticVariantUi) -> Unit,
-    onBuyBundle: (BundleInfo) -> Unit,
-    onRemoveFromCart: (String) -> Unit,
-    onCheckout: () -> Unit,
     polyPlusAvailable: Boolean = true,
     onConsent: () -> Unit = {},
 ) {
     val store = remember { WardrobeStoreData() }
-    var storeReloadKey by remember { mutableIntStateOf(0) }
-    LaunchedEffect(storeReloadKey) {
-        if (polyPlusAvailable) {
-            store.load()
-        } else {
-            store.loading = false
-            store.featuredLoading = false
-        }
+    LaunchedEffect(Unit) {
+        store.loading = false
+        store.featuredLoading = false
+        MojangCapeService.refreshIfNeeded()
     }
-    LaunchedEffect(Unit) { MojangCapeService.refreshIfNeeded() }
 
-    val sections = if (polyPlusAvailable) WardrobeSection.entries else listOf(WardrobeSection.Cosmetics)
+    val sections = listOf(WardrobeSection.Skins, WardrobeSection.Capes)
     var section by remember { mutableStateOf(sections.first()) }
     val query = currentPageSearchQuery
     var sort by remember { mutableStateOf(WardrobeSort.Popular) }
     var selection by remember { mutableStateOf<WardrobeSelection?>(null) }
     var previewRequest by remember { mutableIntStateOf(0) }
-    var showCart by remember { mutableStateOf(false) }
-    var showHistory by remember { mutableStateOf(false) }
-    var showRedeem by remember { mutableStateOf(false) }
     var addingSkin by remember { mutableStateOf(false) }
+    var addingCape by remember { mutableStateOf(false) }
+    var showingFrostAuth by remember { mutableStateOf(false) }
     var wheelMode by remember { mutableStateOf(false) }
     var wheelSlot by remember { mutableStateOf<Int?>(null) }
     var returnPoint by remember { mutableStateOf<WardrobeReturnPoint?>(null) }
     var pendingScroll by remember { mutableStateOf<Pair<Int, Int>?>(null) }
-    val storeVariantPicks = remember { mutableStateMapOf<Int, Int>() }
     val gridState = rememberLazyGridState()
     val scope = rememberCoroutineScope()
     val mojangState = MojangCapeService.state
+    val frostSession = FrostAuthService.session
 
     val emoteKeybindWarning = remember(section) {
         if (section == WardrobeSection.Emotes && polyPlusAvailable) emoteKeybindWarning() else null
     }
     LaunchedEffect(section) {
-        if (!polyPlusAvailable) return@LaunchedEffect
         when (section) {
-            WardrobeSection.Outfits -> {
-                OutfitLibrary.refreshIfNeeded(reload = true)
-                DiscoveredBonuses.ensureLoaded()
-            }
-            WardrobeSection.Skins -> {
-                SkinLibrary.refreshIfNeeded()
-                OutfitLibrary.refreshIfNeeded()
+            WardrobeSection.Skins -> SkinLibrary.refreshIfNeeded()
+            WardrobeSection.Capes -> {
+                scope.launch { FrostCosmeticsService.refreshAll() }
             }
             else -> Unit
         }
     }
+    LaunchedEffect(frostSession?.uid) {
+        if (frostSession != null) showingFrostAuth = false
+    }
     val outfitKey = listOf(OutfitLibrary.outfits, OutfitLibrary.activeOutfitId, OutfitLibrary.state, OutfitLibrary.limit)
-    val skinKey = listOf(SkinLibrary.skins, SkinLibrary.state, SkinLibrary.wornSkinId(), SkinLibrary.limit)
+    val skinKey = listOf(SkinLibrary.skins, SkinLibrary.state, SkinLibrary.wornSkinId(), SkinLibrary.limit, FrostCosmeticsService.skinVersion, FrostCosmeticsService.activeSkinUrl)
     val discovered by DiscoveredBonuses.bonuses.collectAsState()
     val capeOrder = CapeOrder.revision
+    val capeVer = listOf(FrostCosmeticsService.capeVersion, FrostCosmeticsService.equippedCapeId)
     val otherCape = rememberLocalModCape(CapeProvider.OTHER) != null
-    val entries = remember(section, items, ownedIds, store.byType, store.featured, store.popular, store.newest, store.bundles, store.loading, store.featuredLoading, store.failedTypes, store.featuredFailed, mojangState, query, sort, emoteKeybindWarning, outfitKey, skinKey, discovered, capeOrder, otherCape) {
+    val entries = remember(section, items, ownedIds, store.byType, store.featured, store.popular, store.newest, store.bundles, store.loading, store.featuredLoading, store.failedTypes, store.featuredFailed, mojangState, query, sort, emoteKeybindWarning, outfitKey, skinKey, discovered, capeOrder, capeVer, otherCape, polyPlusAvailable) {
         buildWardrobeEntries(section, items, ownedIds, store, mojangState, query, sort, polyPlusAvailable, emoteKeybindWarning, discovered, otherCape)
     }
     val coverByVariant = remember(store.byType, store.featured, store.popular, store.newest) { store.coversByVariant() }
@@ -141,11 +129,9 @@ internal fun WardrobeShell(
     }
 
     val selectedOwned = (selection as? WardrobeSelection.Owned)?.let { sel -> items.firstOrNull { it.key == sel.key && it.type == sel.type } }
-    val selectedShop = (selection as? WardrobeSelection.Shop)?.let { sel -> store.all.firstOrNull { it.id == sel.infoId } }
     val selectedMojang = (selection as? WardrobeSelection.Mojang)?.let { sel ->
         (mojangState as? MojangCapeState.Loaded)?.capes?.firstOrNull { it.id == sel.capeId }
     }
-    val selectedBundle = (selection as? WardrobeSelection.Bundle)?.let { sel -> store.bundles.firstOrNull { it.id == sel.bundleId } }
     val selectedOutfit = (selection as? WardrobeSelection.Outfit)?.let { sel -> OutfitLibrary.outfits.firstOrNull { it.id == sel.outfitId } }
     val selectedSkin = (selection as? WardrobeSelection.Skin)?.let { sel -> SkinLibrary.skins.firstOrNull { it.id == sel.skinId } }
     val previewHeading = selectedMojang?.let { it.name to CapeProvider.MOJANG.displayName }
@@ -168,14 +154,9 @@ internal fun WardrobeShell(
     val selectionShowsBack = if (selection == null) {
         null
     } else {
-        selectedMojang != null ||
-            selectedOwned?.type?.let { it in BACK_VIEW_TYPES } == true ||
-            selectedShop?.type?.let { it in BACK_VIEW_TYPES } == true
+        selectedMojang != null || selectedOwned?.type?.let { it in BACK_VIEW_TYPES } == true
     }
-    val activeAnchorLabel by remember(anchors) {
-        derivedStateOf { anchors.firstOrNull { it.second == activeAnchor }?.first }
-    }
-    val scrollShowsBack = section == WardrobeSection.Cosmetics && activeAnchorLabel == CosmeticType.Cape.displayName
+    val scrollShowsBack = section == WardrobeSection.Capes
     var showBack by remember { mutableStateOf(false) }
     LaunchedEffect(scrollShowsBack) { showBack = scrollShowsBack }
     LaunchedEffect(selection) { selectionShowsBack?.let { showBack = it } }
@@ -211,203 +192,110 @@ internal fun WardrobeShell(
                 activeAnchor = activeAnchor,
                 onSelectSection = {
                     section = it
-                    showHistory = false
                     addingSkin = false
+                    addingCape = false
+                    showingFrostAuth = false
                 },
                 onAnchor = { index -> scope.launch { gridState.scrollToItem(index) } },
                 sort = sort,
-                cartSize = cart.size,
-                showingHistory = showHistory,
-                storeEnabled = polyPlusAvailable,
+                storeEnabled = false,
                 onCycleSort = { sort = WardrobeSort.entries[(sort.ordinal + 1) % WardrobeSort.entries.size] },
-                onToggleHistory = { showHistory = !showHistory },
                 onRefresh = {
                     onRefresh()
-                    storeReloadKey++
-                    if (polyPlusAvailable && section == WardrobeSection.Outfits) {
-                        scope.launch { OutfitLibrary.refresh() }
+                    scope.launch {
+                        FrostCosmeticsService.refreshAll()
+                        SkinLibrary.refresh()
                     }
-                    if (polyPlusAvailable && section == WardrobeSection.Skins) {
-                        scope.launch {
-                            SkinLibrary.refresh()
-                            OutfitLibrary.refresh()
-                        }
-                    }
-                },
-                onCart = {
-                    showCart = !showCart
-                    showRedeem = false
-                },
-                onRedeem = {
-                    showRedeem = !showRedeem
-                    showCart = false
-                    addingSkin = false
                 },
             )
-            if (showHistory) {
-                HistoryScreen(ownedIds = ownedIds, reloadKey = historyReloadKey)
-            } else {
-                WardrobeGrid(
-                    entries = entries,
-                    state = gridState,
-                    ownedIds = ownedIds,
-                    cartKeys = cart.map { it.key }.toSet(),
-                    selection = selection,
-                    variantPicks = variantPicks,
-                    storeVariantPicks = storeVariantPicks,
-                    mojangBusy = MojangCapeService.busy,
-                    modifier = Modifier.weight(1f).fillMaxWidth(),
-                    onConsent = onConsent,
-                    coverFor = { item -> item.variants.firstNotNullOfOrNull { coverByVariant[it.id] } },
-                    onOwned = { item ->
-                        if (wheelMode && item.type == CosmeticType.Emote) {
-                            addToWheel(item)
-                        } else {
-                            selection = WardrobeSelection.Owned(item.key, item.type)
-                            showCart = false
-                            onEquip(item)
-                        }
-                    },
-                    onClickOwned = { item ->
-                        if (wheelMode && item.type == CosmeticType.Emote) {
-                            addToWheel(item)
-                        } else {
-                            selection = WardrobeSelection.Owned(item.key, item.type)
-                            previewRequest++
-                            showCart = false
-                        }
-                    },
-                    onPreviewOwned = { item ->
+            WardrobeGrid(
+                entries = entries,
+                state = gridState,
+                ownedIds = ownedIds,
+                cartKeys = emptySet(),
+                selection = selection,
+                variantPicks = variantPicks,
+                storeVariantPicks = emptyMap(),
+                mojangBusy = MojangCapeService.busy,
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+                onConsent = onConsent,
+                coverFor = { item -> item.variants.firstNotNullOfOrNull { coverByVariant[it.id] } },
+                onOwned = { item ->
+                    if (wheelMode && item.type == CosmeticType.Emote) {
+                        addToWheel(item)
+                    } else {
+                        selection = WardrobeSelection.Owned(item.key, item.type)
+                        onEquip(item)
+                    }
+                },
+                onClickOwned = { item ->
+                    if (wheelMode && item.type == CosmeticType.Emote) {
+                        addToWheel(item)
+                    } else {
                         selection = WardrobeSelection.Owned(item.key, item.type)
                         previewRequest++
-                        showCart = false
-                    },
-                    onSelectVariant = onSelectVariant,
-                    onShop = { info ->
-                        val ownedItem = items.firstOrNull { item -> item.owned && info.variantList.any { v -> item.variants.any { it.id == v.id } } }
-                            ?.takeIf { info.fullyOwned(ownedIds) }
-                        selection = if (ownedItem != null) WardrobeSelection.Owned(ownedItem.key, ownedItem.type) else WardrobeSelection.Shop(info.id)
-                        showCart = false
-                    },
-                    onPickStoreVariant = { infoId, variantId -> storeVariantPicks[infoId] = variantId },
-                    onAddToCart = onAddToCart,
-                    onBuyNow = onBuyNow,
-                    onMojang = { cape ->
-                        selection = WardrobeSelection.Mojang(cape.id)
-                        showCart = false
-                        toggleMojangCape(cape, onStatus)
-                    },
-                    onPreviewMojang = { cape ->
-                        selection = WardrobeSelection.Mojang(cape.id)
-                        showCart = false
-                    },
-                    onBundle = { bundle ->
-                        selection = WardrobeSelection.Bundle(bundle.id)
-                        showCart = false
-                    },
-                    onBuyBundle = onBuyBundle,
-                    onLibraryAction = { target ->
-                        if (target == WardrobeSection.Skins) {
+                    }
+                },
+                onPreviewOwned = { item ->
+                    selection = WardrobeSelection.Owned(item.key, item.type)
+                    previewRequest++
+                },
+                onSelectVariant = onSelectVariant,
+                onShop = {},
+                onPickStoreVariant = { _, _ -> },
+                onAddToCart = { _, _ -> },
+                onBuyNow = { _, _ -> },
+                onMojang = { cape ->
+                    selection = WardrobeSelection.Mojang(cape.id)
+                    toggleMojangCape(cape, onStatus)
+                },
+                onPreviewMojang = { cape -> selection = WardrobeSelection.Mojang(cape.id) },
+                onBundle = {},
+                onBuyBundle = {},
+                onLibraryAction = { target ->
+                    when (target) {
+                        WardrobeSection.Skins -> {
                             addingSkin = true
-                            showCart = false
-                            showRedeem = false
+                            addingCape = false
+                            showingFrostAuth = false
                         }
-                    },
-                    onSelectOutfit = { outfit ->
-                        selection = WardrobeSelection.Outfit(outfit.id)
-                        showCart = false
-                    },
-                    onSelectSkin = { skin ->
-                        selection = WardrobeSelection.Skin(skin.id)
-                        showCart = false
-                    },
-                    onStatus = onStatus,
-                )
-            }
+                        WardrobeSection.Capes -> {
+                            addingCape = true
+                            addingSkin = false
+                            showingFrostAuth = false
+                        }
+                        else -> Unit
+                    }
+                },
+                onSelectOutfit = { outfit -> selection = WardrobeSelection.Outfit(outfit.id) },
+                onSelectSkin = { skin -> selection = WardrobeSelection.Skin(skin.id) },
+                onStatus = onStatus,
+            )
         }
 
         Column(modifier = Modifier.width(320.dp).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            if (polyPlusAvailable) {
-                PreviewModeToggle(
-                    wheelMode = wheelMode,
-                    onChange = { wheel ->
-                        if (wheel == wheelMode) return@PreviewModeToggle
-                        wheelMode = wheel
-                        wheelSlot = null
-                        if (wheel) {
-                            returnPoint = WardrobeReturnPoint(
-                                section = section,
-                                showHistory = showHistory,
-                                scrollIndex = gridState.firstVisibleItemIndex,
-                                scrollOffset = gridState.firstVisibleItemScrollOffset,
-                            )
-                            section = WardrobeSection.Emotes
-                            showHistory = false
-                            showCart = false
-                            showRedeem = false
-                            addingSkin = false
-                        } else {
-                            val back = returnPoint
-                            returnPoint = null
-                            if (back != null && section == WardrobeSection.Emotes) {
-                                showHistory = back.showHistory
-                                if (back.section == section) {
-                                    scope.launch { gridState.scrollToItem(back.scrollIndex, back.scrollOffset) }
-                                } else {
-                                    pendingScroll = back.scrollIndex to back.scrollOffset
-                                    section = back.section
-                                }
-                            }
-                        }
-                    },
-                )
-                if (!wheelMode) {
-                    OutfitSwitcher(onStatus = onStatus)
-                }
-            }
+            FrostAccountBanner(
+                onOpenSignIn = {
+                    showingFrostAuth = !showingFrostAuth
+                    addingSkin = false
+                    addingCape = false
+                },
+            )
             Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
                 when {
-                    showCart -> WardrobeCartPane(
-                        cart = cart,
-                        status = status,
-                        onClose = { showCart = false },
-                        onRemove = onRemoveFromCart,
-                        onCheckout = onCheckout,
+                    showingFrostAuth -> FrostAccountSignInCard(
+                        title = "Sign in to Frost Launcher",
+                        subtitle = "Sign in to sync your Frost skins and capes with your account.",
+                        onBack = { showingFrostAuth = false },
                     )
-                    showRedeem && polyPlusAvailable -> RedeemCodePanel(
-                        onClose = { showRedeem = false },
-                        modifier = Modifier.fillMaxSize(),
-                    )
-                    addingSkin && polyPlusAvailable -> AddSkinPanel(
-                        onClose = { addingSkin = false },
+                    addingCape -> FrostAddCapePanel(
+                        onClose = { addingCape = false },
                         onStatus = onStatus,
                         modifier = Modifier.fillMaxSize(),
                     )
-                    wheelMode -> EmoteWheelEditor(
-                        selectedSlot = wheelSlot,
-                        onSelectSlot = { wheelSlot = it },
-                        modifier = Modifier.fillMaxSize(),
-                    )
-                    selectedShop != null -> {
-                        val variant = selectedStoreVariant(selectedShop, storeVariantPicks, ownedIds)
-                        StoreDetailPanel(
-                            info = selectedShop,
-                            variant = variant,
-                            status = status,
-                            ownedIds = ownedIds,
-                            inCart = cosmeticCartKey(variant.id) in cart.map { it.key },
-                            onSelectVariant = { storeVariantPicks[selectedShop.id] = it },
-                            onAddToCart = onAddToCart,
-                            onBuyNow = onBuyNow,
-                            modifier = Modifier.fillMaxSize(),
-                            rotation = previewRotation,
-                            onResetRotation = resetRotation,
-                        )
-                    }
-                    selectedBundle != null -> BundleDetailPanel(
-                        bundle = selectedBundle,
-                        status = status,
-                        onBuy = { onBuyBundle(selectedBundle) },
+                    addingSkin -> AddSkinPanel(
+                        onClose = { addingSkin = false },
+                        onStatus = onStatus,
                         modifier = Modifier.fillMaxSize(),
                     )
                     else -> {
@@ -440,22 +328,15 @@ internal fun MinecraftCapesOnlyScreen(onConsent: () -> Unit = {}) {
     WardrobeShell(
         items = emptyList(),
         ownedIds = emptySet(),
-        cart = emptyList(),
         status = status,
         variantPicks = emptyMap(),
         auraColor = null,
-        historyReloadKey = 0,
         onStatus = { status = it },
         onRefresh = { PolyPlusClient.SCOPE.launch { MojangCapeService.refresh() } },
         onPreviewAuraColor = {},
         onSelectAuraColor = {},
         onSelectVariant = { _, _ -> },
         onEquip = {},
-        onAddToCart = { _, _ -> },
-        onBuyNow = { _, _ -> },
-        onBuyBundle = {},
-        onRemoveFromCart = {},
-        onCheckout = {},
         polyPlusAvailable = false,
         onConsent = onConsent,
     )
@@ -463,7 +344,6 @@ internal fun MinecraftCapesOnlyScreen(onConsent: () -> Unit = {}) {
 
 private data class WardrobeReturnPoint(
     val section: WardrobeSection,
-    val showHistory: Boolean,
     val scrollIndex: Int,
     val scrollOffset: Int,
 )

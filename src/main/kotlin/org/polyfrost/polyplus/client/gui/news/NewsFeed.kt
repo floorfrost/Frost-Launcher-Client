@@ -6,6 +6,8 @@ import androidx.compose.runtime.setValue
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
 import org.apache.logging.log4j.LogManager
 import org.polyfrost.polyplus.client.PolyPlusClient
 import org.polyfrost.polyplus.client.PolyPlusMainMenuConfig
@@ -14,14 +16,10 @@ import org.polyfrost.polyplus.libs.ktor.client.request.get
 import org.polyfrost.polyplus.libs.ktor.client.statement.bodyAsText
 import org.polyfrost.polyplus.libs.ktor.http.isSuccess
 import org.polyfrost.polyplus.privacy.PrivacyConsent
-import org.w3c.dom.Element
-import java.io.StringReader
 import java.net.URI
-import java.time.ZonedDateTime
-import java.time.format.DateTimeFormatter
-import javax.xml.XMLConstants
-import javax.xml.parsers.DocumentBuilderFactory
-import org.xml.sax.InputSource
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneOffset
 
 internal class NewsPost(
     val title: String,
@@ -31,13 +29,33 @@ internal class NewsPost(
     val image: String?,
 )
 
+@Serializable
+private data class MojangNewsResponse(val entries: List<MojangNewsEntry> = emptyList())
+
+@Serializable
+private data class MojangNewsImage(val url: String = "")
+
+@Serializable
+private data class MojangNewsEntry(
+    val title: String = "",
+    val category: String = "",
+    val date: String = "",
+    val text: String = "",
+    val newsType: List<String> = emptyList(),
+    val readMoreLink: String = "",
+    val newsPageImage: MojangNewsImage? = null,
+    val playPageImage: MojangNewsImage? = null,
+)
+
 internal object NewsFeed {
-    const val BLOG_URL = "https://polyfrost.org/blog"
-    private const val FEED_URL = "https://polyfrost.org/rss.xml"
+    const val BLOG_URL = "https://www.minecraft.net/en-us/articles"
+    private const val FEED_URL = "https://launchercontent.mojang.com/v2/news.json"
+    private const val ASSET_BASE = "https://launchercontent.mojang.com"
     private const val REFRESH_MS = 30 * 60 * 1000L
     private const val MAX_POSTS = 30
 
     private val LOGGER = LogManager.getLogger()
+    private val json = Json { ignoreUnknownKeys = true; isLenient = true }
 
     var posts by mutableStateOf<List<NewsPost>>(emptyList())
         private set
@@ -66,10 +84,10 @@ internal object NewsFeed {
         job = PolyPlusClient.SCOPE.launch(Dispatchers.IO) {
             val result = runCatching {
                 val response = PolyPlusClient.HTTP.get(FEED_URL)
-                check(response.status.isSuccess()) { "News feed returned ${response.status}" }
+                check(response.status.isSuccess()) { "Minecraft news feed returned ${response.status}" }
                 parse(response.bodyAsText())
             }
-            result.exceptionOrNull()?.let { LOGGER.warn("Failed to load news", it) }
+            result.exceptionOrNull()?.let { LOGGER.warn("Failed to load Minecraft news", it) }
             ClientPlatform.runOnMain {
                 result.getOrNull()?.let {
                     posts = it
@@ -94,55 +112,49 @@ internal object NewsFeed {
 
     fun openBlog() = ClientPlatform.openUri(BLOG_URL)
 
-    private fun parse(xml: String): List<NewsPost> {
-        val factory = DocumentBuilderFactory.newInstance().apply {
-            isNamespaceAware = true
-            isExpandEntityReferences = false
-            setFeature(XMLConstants.FEATURE_SECURE_PROCESSING, true)
-            setFeature("http://apache.org/xml/features/disallow-doctype-decl", true)
-        }
-        val items = factory.newDocumentBuilder().parse(InputSource(StringReader(xml))).getElementsByTagName("item")
-        val base = URI(FEED_URL)
-        return (0 until items.length)
-            .mapNotNull { index -> (items.item(index) as? Element)?.let { post(it, base) } }
+    internal fun parse(raw: String): List<NewsPost> {
+        val decoded = json.decodeFromString(MojangNewsResponse.serializer(), raw)
+        val javaEntries = decoded.entries.filter { entry ->
+            entry.newsType.any { it.equals("Java", ignoreCase = true) }
+        }.ifEmpty { decoded.entries }
+        val assetBase = URI(ASSET_BASE)
+        val articleBase = URI("https://www.minecraft.net")
+        return javaEntries
+            .mapNotNull { entry -> toPost(entry, articleBase, assetBase) }
             .distinctBy { it.link }
             .sortedByDescending { it.published }
             .take(MAX_POSTS)
     }
 
-    private fun post(item: Element, base: URI): NewsPost? {
-        val title = item.text("title") ?: return null
-        val link = item.text("link")?.let { web(base, it) } ?: return null
-        val published = item.text("pubDate")?.let {
-            runCatching { ZonedDateTime.parse(it, DateTimeFormatter.RFC_1123_DATE_TIME).toInstant().toEpochMilli() }.getOrNull()
-        } ?: 0L
-        val summary = item.text("description")?.replace(TAG, " ")?.replace(SPACE, " ")?.trim().orEmpty()
-        return NewsPost(title, summary, link, published, image(item, base))
+    private fun toPost(entry: MojangNewsEntry, articleBase: URI, assetBase: URI): NewsPost? {
+        val title = entry.title.trim().takeIf { it.isNotEmpty() } ?: return null
+        val link = web(articleBase, entry.readMoreLink) ?: BLOG_URL
+        val published = parseDate(entry.date)
+        val rawSummary = entry.text.replace(SPACE, " ").trim()
+        val summary = if (entry.category.isNotBlank() && rawSummary.isNotBlank()) {
+            "${entry.category.trim()} — $rawSummary"
+        } else {
+            rawSummary
+        }
+        val imagePath = entry.newsPageImage?.url?.takeIf { it.isNotBlank() }
+            ?: entry.playPageImage?.url?.takeIf { it.isNotBlank() }
+        val image = imagePath?.let { web(assetBase, it) }
+        return NewsPost(title = title, summary = summary, link = link, published = published, image = image)
     }
 
-    private fun image(item: Element, base: URI): String? {
-        val enclosures = item.getElementsByTagName("enclosure")
-        for (index in 0 until enclosures.length) {
-            val enclosure = enclosures.item(index) as? Element ?: continue
-            if (enclosure.getAttribute("type").startsWith("image/")) web(base, enclosure.getAttribute("url"))?.let { return it }
+    private fun parseDate(raw: String): Long {
+        val trimmed = raw.trim()
+        if (trimmed.isEmpty()) return 0L
+        return runCatching {
+            LocalDate.parse(trimmed.take(10)).atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
+        }.getOrElse {
+            runCatching { Instant.parse(trimmed).toEpochMilli() }.getOrDefault(0L)
         }
-        for (name in MEDIA_TAGS) {
-            val media = item.getElementsByTagNameNS("*", name)
-            for (index in 0 until media.length) {
-                web(base, (media.item(index) as? Element)?.getAttribute("url").orEmpty())?.let { return it }
-            }
-        }
-        return null
     }
-
-    private fun Element.text(name: String): String? =
-        getElementsByTagName(name).item(0)?.textContent?.trim()?.takeIf { it.isNotEmpty() }
 
     private fun web(base: URI, value: String): String? = value.trim().takeIf { it.isNotEmpty() }?.let { trimmed ->
         runCatching { base.resolve(trimmed).takeIf { it.scheme == "https" }?.toString() }.getOrNull()
     }
 
-    private val MEDIA_TAGS = listOf("thumbnail", "content")
-    private val TAG = Regex("<[^>]*>")
     private val SPACE = Regex("\\s+")
 }
