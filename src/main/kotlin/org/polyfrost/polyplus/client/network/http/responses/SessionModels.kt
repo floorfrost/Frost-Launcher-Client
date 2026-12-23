@@ -20,6 +20,9 @@ data class SessionResponse(
     val id: String,
     @SerialName("eos_session_id") val eosSessionId: String? = null,
     @SerialName("expires_at") val expiresAt: String,
+    @SerialName("eos_product_user_id") val eosProductUserId: String? = null,
+    @SerialName("server_address") val serverAddress: String? = null,
+    @SerialName("server_name") val serverName: String? = null,
 )
 
 @Serializable
@@ -33,4 +36,6 @@ data class SessionInvite(
     val status: String = "pending",
     @SerialName("minecraft_version") val minecraftVersion: String? = null,
     val loader: String? = null,
+    @SerialName("server_address") val serverAddress: String? = null,
+    @SerialName("server_name") val serverName: String? = null,
 )

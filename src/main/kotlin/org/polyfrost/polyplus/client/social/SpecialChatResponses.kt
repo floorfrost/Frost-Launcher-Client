@@ -1,7 +1,7 @@
 package org.polyfrost.polyplus.client.social
 
 import org.polyfrost.polyplus.client.PolyPlusClient
-import org.polyfrost.polyplus.client.network.http.GroupsApi
+import org.polyfrost.polyplus.client.frost.FrostSocialService
 import org.polyfrost.polyplus.client.network.http.responses.GroupSummary
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.Job
@@ -50,7 +50,7 @@ object SpecialChatResponses {
             try {
                 pending.chunked(CONCURRENCY).forEach { chunk ->
                     val batch = coroutineScope {
-                        chunk.map { id -> async { id to GroupsApi.messages(id, limit = MESSAGE_LIMIT).getOrNull() } }.awaitAll()
+                        chunk.map { id -> async { id to FrostSocialService.loadMessages(id).getOrNull() } }.awaitAll()
                     }
                     val replied = batch.mapNotNull { (id, messages) ->
                         if (messages == null) return@mapNotNull null

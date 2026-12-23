@@ -12,15 +12,21 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
 import org.apache.logging.log4j.LogManager
 import org.polyfrost.polyplus.client.PolyPlusClient
 import org.polyfrost.polyplus.client.cosmetics.colors.writeAtomically
+import org.polyfrost.polyplus.client.social.SocialOverlay
 import org.polyfrost.polyplus.client.utils.ClientPlatform
 import org.polyfrost.polyplus.client.utils.runSuspendCatching
+import org.polyfrost.polyplus.privacy.LauncherEnvironment
 import org.polyfrost.polyplus.libs.ktor.client.request.get
 import org.polyfrost.polyplus.libs.ktor.client.request.parameter
 import org.polyfrost.polyplus.libs.ktor.client.request.post
@@ -48,6 +54,8 @@ object FrostAuthService {
     private val LOGGER = LogManager.getLogger("Frost/Auth")
     private val tokenMutex = Mutex()
     private val initialized = AtomicBoolean(false)
+    @Volatile
+    private var explicitSignOut = false
     private val sessionFile: File get() = File(FrostFirebaseConfig.dataDir(), "frost_auth.json")
 
     var session by mutableStateOf<FrostSession?>(null)
@@ -73,22 +81,50 @@ object FrostAuthService {
 
     fun initialize() {
         if (!initialized.compareAndSet(false, true)) return
-        val saved = readSavedSession() ?: return
+        val saved = readInitialSession() ?: return
+        activateSavedSession(saved)
+    }
+
+    fun tryAutoSignIn(): Boolean {
+        if (isSignedIn || initializing || explicitSignOut) return false
+        val saved = readInitialSession() ?: return false
+        activateSavedSession(saved)
+        return true
+    }
+
+    private fun activateSavedSession(saved: FrostSession) {
         initializing = true
-        updateSession(saved, persist = false)
+        if (saved.uid.isNotBlank() && saved.idToken.isNotBlank()) {
+            updateSession(saved, persist = false)
+        }
         registerShutdownPresence()
         PolyPlusClient.SCOPE.launch(Dispatchers.IO) {
             try {
-                val token = refreshTokenLocked(saved)
-                if (token != null) {
-                    syncProfileAndPresence(session ?: saved)
-                    FrostCosmeticsService.onSignedIn()
-                    FrostSocialService.onSignedIn()
-                }
+                val active = resolveValidSession(saved) ?: return@launch
+                updateSession(active, persist = true)
+                syncProfileAndPresence(active)
+                FrostCosmeticsService.onSignedIn()
+                FrostSocialService.onSignedIn()
             } finally {
                 initializing = false
             }
         }
+    }
+
+    private suspend fun resolveValidSession(candidate: FrostSession): FrostSession? {
+        var active = candidate
+        if (active.idToken.isBlank() || active.expiresAtMs - System.currentTimeMillis() <= 60_000L) {
+            val token = if (active.refreshToken.isNotBlank()) refreshTokenLocked(active) else null
+            if (token == null) {
+                LOGGER.warn("Saved/launcher Frost session could not be refreshed")
+                return null
+            }
+            active = session ?: active.copy(idToken = token, expiresAtMs = System.currentTimeMillis() + 3_500_000L)
+        }
+        if (active.uid.isBlank() || active.displayName.isBlank()) {
+            active = enrichFromLookup(active)
+        }
+        return active.takeIf { it.uid.isNotBlank() && it.idToken.isNotBlank() }
     }
 
     suspend fun signIn(email: String, password: String): Result<FrostSession> = withContext(Dispatchers.IO) {
@@ -96,6 +132,7 @@ object FrostAuthService {
         if (cleanEmail.isEmpty() || password.isEmpty()) {
             return@withContext Result.failure(IllegalArgumentException("Enter your Frost email and password."))
         }
+        explicitSignOut = false
         busy = true
         authError = null
         try {
@@ -152,6 +189,7 @@ object FrostAuthService {
         if (cleanEmail.isEmpty() || password.length < 6) {
             return@withContext Result.failure(IllegalArgumentException("Enter a valid email and a password with at least 6 characters."))
         }
+        explicitSignOut = false
         busy = true
         authError = null
         try {
@@ -214,6 +252,7 @@ object FrostAuthService {
     }
 
     fun signOut() {
+        explicitSignOut = true
         val prev = session
         updateSession(null, persist = true)
         FrostSocialService.onSignedOut()
@@ -280,6 +319,34 @@ object FrostAuthService {
         updateSession(refreshed, persist = true)
         newIdToken
     }
+
+    private suspend fun enrichFromLookup(current: FrostSession): FrostSession {
+        val lookup = lookupAccountInfo(current.idToken)
+        val resolvedUid = current.uid.ifBlank { lookup?.first.orEmpty() }
+        val resolvedEmail = current.email.ifBlank { lookup?.second.orEmpty() }
+        val rtdbName = resolvedUid.takeIf { it.isNotBlank() }?.let { fetchRtdbDisplayName(it, current.idToken) }
+        val resolvedName = current.displayName.ifBlank {
+            rtdbName ?: lookup?.third?.takeIf { it.isNotBlank() } ?: resolvedEmail.substringBefore('@').ifBlank { "Player" }
+        }
+        return current.copy(uid = resolvedUid, email = resolvedEmail, displayName = resolvedName)
+    }
+
+    private suspend fun lookupAccountInfo(idToken: String): Triple<String, String, String>? = runSuspendCatching {
+        val payload = buildJsonObject { put("idToken", idToken) }.toString()
+        val resp = PolyPlusClient.HTTP.post("${FrostFirebaseConfig.AUTH_BASE}/accounts:lookup") {
+            parameter("key", FrostFirebaseConfig.API_KEY)
+            contentType(ContentType.Application.Json)
+            setBody(payload)
+        }
+        if (!resp.status.isSuccess()) return@runSuspendCatching null
+        val obj = FrostFirebaseConfig.JSON.decodeFromString(JsonObject.serializer(), resp.bodyAsText())
+        val user = (obj["users"] as? JsonArray)?.firstOrNull()?.jsonObject ?: return@runSuspendCatching null
+        Triple(
+            user["localId"]?.jsonPrimitive?.content.orEmpty(),
+            user["email"]?.jsonPrimitive?.content.orEmpty(),
+            user["displayName"]?.jsonPrimitive?.content.orEmpty(),
+        )
+    }.getOrNull()
 
     private suspend fun fetchRtdbDisplayName(uid: String, idToken: String): String? = runSuspendCatching {
         val resp = PolyPlusClient.HTTP.get("${FrostFirebaseConfig.RTDB_BASE}/frostUsers/$uid.json") {
@@ -359,11 +426,77 @@ object FrostAuthService {
         }
     }
 
-    private fun readSavedSession(): FrostSession? = runCatching {
-        if (!sessionFile.isFile) return null
-        FrostFirebaseConfig.JSON.decodeFromString(FrostSession.serializer(), sessionFile.readText())
-            .takeIf { it.uid.isNotBlank() && it.refreshToken.isNotBlank() }
+    private fun readInitialSession(): FrostSession? {
+        val envSession = readEnvOrPropertySession()
+        if (envSession != null) return envSession
+        for (candidate in candidateSessionFiles()) {
+            val loaded = runCatching {
+                if (candidate.isFile) parseSessionJson(candidate.readText()) else null
+            }.getOrNull()
+            if (loaded != null) return loaded
+        }
+        return null
+    }
+
+    internal fun readEnvOrPropertySession(): FrostSession? {
+        val refreshToken = (System.getProperty("frost.auth.refreshToken") ?: System.getenv("FROST_AUTH_REFRESH_TOKEN"))?.trim().orEmpty()
+        val idToken = (System.getProperty("frost.auth.idToken") ?: System.getenv("FROST_AUTH_ID_TOKEN"))?.trim().orEmpty()
+        if (refreshToken.isEmpty() && idToken.isEmpty()) return null
+        val uid = (System.getProperty("frost.auth.uid") ?: System.getenv("FROST_AUTH_UID"))?.trim().orEmpty()
+        val email = (System.getProperty("frost.auth.email") ?: System.getenv("FROST_AUTH_EMAIL"))?.trim().orEmpty()
+        val displayName = (System.getProperty("frost.auth.displayName") ?: System.getenv("FROST_AUTH_NAME"))?.trim()
+            .orEmpty()
+            .ifEmpty { email.substringBefore('@') }
+        val expiresAtMs = (System.getProperty("frost.auth.expiresAtMs") ?: System.getenv("FROST_AUTH_EXPIRES_AT"))
+            ?.trim()?.toLongOrNull() ?: 0L
+        if (uid.isEmpty() && refreshToken.isEmpty()) return null
+        return FrostSession(
+            uid = uid,
+            email = email,
+            displayName = displayName,
+            idToken = idToken,
+            refreshToken = refreshToken,
+            expiresAtMs = expiresAtMs,
+        )
+    }
+
+    internal fun parseSessionJson(raw: String): FrostSession? = runCatching {
+        val obj = FrostFirebaseConfig.JSON.decodeFromString(JsonObject.serializer(), raw)
+        val uid = (obj["uid"] ?: obj["localId"])?.jsonPrimitive?.content?.trim().orEmpty()
+        val email = obj["email"]?.jsonPrimitive?.content?.trim().orEmpty()
+        val displayName = obj["displayName"]?.jsonPrimitive?.content?.trim().orEmpty().ifEmpty { email.substringBefore('@') }
+        val idToken = (obj["idToken"] ?: obj["id_token"])?.jsonPrimitive?.content?.trim().orEmpty()
+        val refreshToken = (obj["refreshToken"] ?: obj["refresh_token"])?.jsonPrimitive?.content?.trim().orEmpty()
+        val expiresAtMs = (obj["expiresAtMs"] ?: obj["expiresAt"])?.jsonPrimitive?.longOrNull ?: 0L
+        if (refreshToken.isEmpty() && (uid.isEmpty() || idToken.isEmpty())) return@runCatching null
+        FrostSession(
+            uid = uid,
+            email = email,
+            displayName = displayName,
+            idToken = idToken,
+            refreshToken = refreshToken,
+            expiresAtMs = expiresAtMs,
+        )
     }.getOrNull()
+
+    private fun candidateSessionFiles(): List<File> {
+        val files = mutableListOf(
+            sessionFile,
+            File("Frost Launcher Client", "frost_auth.json"),
+            File("frost_auth.json"),
+            File("config", "polyplus/frost_auth.json"),
+        )
+        LauncherEnvironment.launcherDir?.let { files += File(it, "frost_auth.json") }
+        System.getenv("APPDATA")?.takeIf { it.isNotBlank() }?.let { appData ->
+            files += File(appData, "xmcl/frost_auth.json")
+            files += File(appData, "Frost Launcher/frost_auth.json")
+            files += File(appData, "frost-launcher/frost_auth.json")
+        }
+        System.getProperty("user.home")?.takeIf { it.isNotBlank() }?.let { home ->
+            files += File(home, ".frost/frost_auth.json")
+        }
+        return files.distinctBy { it.absolutePath }
+    }
 
     private fun extractFirebaseError(raw: String): String {
         val code = runCatching {

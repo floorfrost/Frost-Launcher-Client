@@ -18,9 +18,12 @@ import org.polyfrost.oneconfig.api.event.v1.eventHandler
 import org.polyfrost.oneconfig.api.event.v1.events.FramebufferRenderEvent
 import org.polyfrost.oneconfig.api.event.v1.events.TickEvent
 import org.polyfrost.oneconfig.api.notifications.v1.Notifications
+import org.polyfrost.polyplus.PolyPlusConstants
 import org.polyfrost.polyplus.client.PolyPlusClient
 import org.polyfrost.polyplus.client.PolyPlusSentry
+import org.polyfrost.polyplus.client.frost.FrostSocialService
 import org.polyfrost.polyplus.client.gui.MainMenuReplacement
+import org.polyfrost.polyplus.client.gui.lobbysocial.SocialHosting
 import org.polyfrost.polyplus.client.network.eos.EosConnectAuth
 import org.polyfrost.polyplus.client.network.eos.EosFailureDiagnosis
 import org.polyfrost.polyplus.client.network.eos.EosMode
@@ -32,7 +35,6 @@ import org.polyfrost.polyplus.client.network.eos.EosTickHealth
 import org.polyfrost.polyplus.client.network.http.AccountApi
 import org.polyfrost.polyplus.client.network.http.PolyAuthorization
 import org.polyfrost.polyplus.client.network.http.isSignInBlocked
-import org.polyfrost.polyplus.client.network.http.SessionsApi
 import org.polyfrost.polyplus.client.network.http.responses.SessionInvite
 import org.polyfrost.polyplus.client.network.http.responses.SessionResponse
 import org.polyfrost.polyplus.client.network.reconnectDelay
@@ -45,6 +47,7 @@ import org.polyfrost.polyplus.client.resourcepack.PackHttpBridge
 import org.polyfrost.polyplus.client.social.SessionsRepository
 import org.polyfrost.polyplus.client.social.toUserMessage
 import org.polyfrost.polyplus.client.utils.ClientPlatform
+import org.polyfrost.polyplus.client.utils.runSuspendCatching
 import org.polyfrost.polyplus.privacy.PrivacyConsent
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicBoolean
@@ -102,11 +105,11 @@ object P2PSessionManager {
     private var authJob: Job? = null
 
     private const val CONSENT_REQUIRED =
-        "Poly+ multiplayer is off until you accept the Terms of Service and Privacy Policy."
+        "Frost multiplayer is off until you accept the Terms of Service and Privacy Policy."
     private const val RESTART_REQUIRED =
-        "Restart your game to turn Poly+ multiplayer back on."
+        "Restart your game to turn Frost multiplayer back on."
     private const val SESSION_REJECTED =
-        "Poly+ multiplayer is waiting for your Minecraft account to sign in again."
+        "Frost multiplayer is waiting for your Minecraft account to sign in again."
     private const val SIGN_IN_LIMITED =
         "Minecraft is limiting sign-ins right now. Wait a few minutes, then press Try again in Socials."
 
@@ -120,7 +123,8 @@ object P2PSessionManager {
     private const val STALL_RESTART_READY_TIMEOUT_MS = 20_000L
     private const val EOS_SDK_PACKAGE = "gg.sona.eos"
     private const val JOIN_INVITE_PROPERTY = "polyplus.joinInvite"
-    private const val STALL_UNRECOVERABLE = "Poly+ multiplayer stopped responding. Restart your game, and if you see this message, please report it at https://polyfrost.org/discord."
+    private const val STALL_UNRECOVERABLE =
+        "Frost multiplayer stopped responding. Restart your game, and if you see this message, please report it at ${PolyPlusConstants.DISCORD_URL}."
 
     data class JoinTarget(val host: EosProductUserId, val socket: EosP2PSocketId)
 
@@ -144,6 +148,7 @@ object P2PSessionManager {
         ClientPlayConnectionEvents.DISCONNECT.register { _, _ ->
             joinedSessionId = null
             stopHosting()
+            SocialHosting.stopServerInvite()
             PackHttpBridge.setPackSource(null)
             if (_rejoinSessionId.value != null) SessionsRepository.refreshIncoming()
         }
@@ -157,6 +162,7 @@ object P2PSessionManager {
     fun onClientDisconnected() {
         joinedSessionId = null
         stopHosting()
+        SocialHosting.stopServerInvite()
         PackHttpBridge.setPackSource(null)
         if (_rejoinSessionId.value != null) SessionsRepository.refreshIncoming()
     }
@@ -503,7 +509,7 @@ object P2PSessionManager {
                     .explain(EosFailureDiagnosis.openFileDescriptors(), PolyConnection.isConnected)
                     ?.let(LOGGER::error)
             }
-            return fail("EOS Connect login failed; P2P hosting/joining is unavailable", it, "Unable to connect to Poly+ multiplayer services.")
+            return fail("EOS Connect login failed; P2P hosting/joining is unavailable", it, "Unable to connect to Frost multiplayer services.")
         }
 
         if (!isCurrent(bridge)) {
@@ -511,9 +517,10 @@ object P2PSessionManager {
             return false
         }
 
-        AccountApi.linkPuid(user.raw).getOrElse {
-            return fail("Failed to link EOS ProductUserId with the backend", it, "Unable to link your account for multiplayer sessions.")
+        FrostSocialService.linkEosPuid(user.raw).onFailure {
+            LOGGER.debug("Deferred linking EOS PUID in Firebase until Frost account sign-in: {}", it.message)
         }
+        runSuspendCatching { AccountApi.linkPuid(user.raw) }
         if (isCurrent(bridge)) _status.value = EosStatus.Ready
 
         bridge.queryNatType().onSuccess { LOGGER.info("EOS P2P NAT type: {}", it) }
@@ -565,14 +572,17 @@ object P2PSessionManager {
 
         setPrivateRelay(privateRelay)
 
-        return SessionsApi.create().onSuccess { session ->
+        return FrostSocialService.createTogetherSession(
+            eosProductUserId = localUser.raw,
+            worldName = SocialHosting.worldName,
+        ).onSuccess { session ->
             if (autoShareResourcePack) HostSharedPack.enable() else HostSharedPack.disable()
             _currentSessionId.value = session.id
             sessionOwner = localProfileId()
             forgetRejoin()
             val socket = socketFor(session.id)
             P2PListenContext.setPendingListen(socket, localUser)
-            SessionsApi.updateEosSessionId(session.id, socket.name)
+            FrostSocialService.updateTogetherSessionEos(session.id, socket.name, localUser.raw)
                 .onFailure { LOGGER.error("Failed to record EOS session id for session {}", session.id, it) }
         }
     }
@@ -607,20 +617,20 @@ object P2PSessionManager {
     private suspend fun joinLaunchInvite(inviteId: Int) {
         if (!awaitEosReady()) {
             LOGGER.error("Gave up waiting for EOS Connect readiness; cannot join invite {}", inviteId)
-            val reason = (status.value as? EosStatus.Failed)?.reason ?: "Poly+ multiplayer took too long to connect."
-            Notifications.error("PolyPlus", reason)
+            val reason = (status.value as? EosStatus.Failed)?.reason ?: "Frost multiplayer took too long to connect."
+            Notifications.error("Frost Launcher", reason)
             return
         }
 
-        val invites = SessionsApi.incomingInvites().getOrElse {
+        val invites = FrostSocialService.incomingTogetherInvites().getOrElse {
             LOGGER.error("Failed to load session invite {}", inviteId, it)
-            Notifications.error("PolyPlus", it.toUserMessage("Couldn't load your world invite."))
+            Notifications.error("Frost Launcher", it.toUserMessage("Couldn't load your world invite."))
             return
         }
         val invite = invites.find { it.id == inviteId }
         if (invite == null) {
             LOGGER.warn("Session invite {} from the launch arguments is no longer open", inviteId)
-            Notifications.error("PolyPlus", "This world invite has expired.")
+            Notifications.error("Frost Launcher", "This world invite has expired.")
             return
         }
         SessionsRepository.accept(invite)

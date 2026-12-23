@@ -3,6 +3,7 @@ package org.polyfrost.polyplus.client
 import net.minecraft.client.Minecraft
 import org.apache.logging.log4j.LogManager
 import org.polyfrost.oneconfig.api.config.v1.Config
+import org.polyfrost.oneconfig.api.config.v1.Tree
 import org.polyfrost.oneconfig.api.config.v1.annotations.Dropdown
 import org.polyfrost.oneconfig.api.config.v1.annotations.Include
 import org.polyfrost.oneconfig.api.config.v1.annotations.Slider
@@ -23,6 +24,10 @@ object PolyPlusCosmeticsConfig : Config(
     "Cosmetics (Frost Launcher)",
     Category.OTHER,
 ) {
+    override fun makeTree(): Tree? = super.makeTree()?.also {
+        // Keep internal cosmetic flags functional without exposing the Cosmetics section in Settings UI.
+        it.addMetadata("hidden", true)
+    }
     @Transient
     private val LOGGER = LogManager.getLogger()
 

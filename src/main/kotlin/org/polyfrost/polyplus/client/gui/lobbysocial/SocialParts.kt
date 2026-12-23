@@ -371,10 +371,21 @@ internal fun personMenuItems(state: SocialPageState, snapshot: SocialSnapshot, p
     else -> listOf(friendshipMenuItem(state, snapshot, person), blockMenuItem(state.source, person))
 }
 
-internal fun worldInviteItem(state: SocialPageState, person: SocialPerson, hosting: Boolean = P2PSessionManager.currentSessionId != null): MenuAction? {
+internal fun worldInviteItem(
+    state: SocialPageState,
+    person: SocialPerson,
+    hosting: Boolean = SocialHosting.canInvite,
+): MenuAction? {
     if (!hosting) return null
+    val server = SocialHosting.isHostingServer && P2PSessionManager.currentSessionId == null
+    val label = when {
+        person.worldInvited && server -> "Invited to server"
+        person.worldInvited -> "Invited to world"
+        server -> "Invite to server"
+        else -> "Invite to world"
+    }
     return MenuAction(
-        if (person.worldInvited) "Invited to world" else "Invite to world",
+        label,
         { state.source.inviteToWorld(person) },
         icon = SOCIAL_ASSETS + "globe-01.svg",
         enabled = !person.worldInvited,

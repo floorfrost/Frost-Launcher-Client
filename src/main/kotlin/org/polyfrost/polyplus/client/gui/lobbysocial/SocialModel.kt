@@ -41,7 +41,14 @@ internal data class SocialThread(
     val party: Boolean = false,
 )
 
-internal data class SocialWorld(val id: Int, val host: SocialPerson, val name: String?, val accepted: Boolean, val build: String? = null)
+internal data class SocialWorld(
+    val id: Int,
+    val host: SocialPerson,
+    val name: String?,
+    val accepted: Boolean,
+    val build: String? = null,
+    val serverAddress: String? = null,
+)
 
 internal data class SocialPartyInvite(val invite: PartyInvite, val host: SocialPerson)
 

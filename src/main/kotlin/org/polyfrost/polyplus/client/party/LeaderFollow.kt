@@ -8,9 +8,9 @@ import net.minecraft.client.Minecraft
 import org.apache.logging.log4j.LogManager
 import org.polyfrost.oneconfig.api.notifications.v1.Notification
 import org.polyfrost.polyplus.client.PolyPlusClient
+import org.polyfrost.polyplus.client.frost.FrostSocialService
 import org.polyfrost.polyplus.client.gui.serveredit.ServerStatusProbe
 import org.polyfrost.polyplus.client.network.http.PartyApi
-import org.polyfrost.polyplus.client.network.http.SessionsApi
 import org.polyfrost.polyplus.client.network.http.responses.HostedJoinResult
 import org.polyfrost.polyplus.client.network.http.responses.LocationKind
 import org.polyfrost.polyplus.client.network.http.responses.Party
@@ -126,11 +126,11 @@ object LeaderFollow {
         hostedNotice?.let(PartyNotices::retire)
         hostedNotice = null
         PolyPlusClient.SCOPE.launch {
-            val invites = SessionsApi.incomingInvites().getOrElse { error ->
+            val invites = FrostSocialService.incomingTogetherInvites().getOrElse { error ->
                 LOGGER.error("Failed to look up session {} to join the party leader", current.sessionId, error)
                 ClientPlatform.runOnMain {
                     current.joining = false
-                    SocialErrors.emit("Couldn't reach Poly+ to join ${current.name}'s world", error)
+                    SocialErrors.emit("Couldn't reach Firebase to join ${current.name}'s world", error)
                 }
                 return@launch
             }
@@ -162,7 +162,7 @@ object LeaderFollow {
     private fun acceptInvite(current: Hosted, match: (SessionInvite) -> Boolean) {
         current.joining = true
         PolyPlusClient.SCOPE.launch {
-            val invite = SessionsApi.incomingInvites().getOrNull()?.firstOrNull(match)
+            val invite = FrostSocialService.incomingTogetherInvites().getOrNull()?.firstOrNull(match)
             ClientPlatform.runOnMain {
                 current.joining = false
                 if (invite == null) SocialErrors.emit("The invite to ${current.name}'s world is gone") else enter(current, invite)

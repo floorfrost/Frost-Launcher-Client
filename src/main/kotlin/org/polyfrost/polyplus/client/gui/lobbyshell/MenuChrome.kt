@@ -59,7 +59,21 @@ internal fun Wordmark(modifier: Modifier = Modifier, mark: Modifier = Modifier, 
                 LobbyIcon("logo", size = 28.dp)
             }
         }
-        Box(word) { Text("FROST LAUNCHER", style = PolyTheme.current.typography.body.copy(fontSize = 20.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.0.sp, fontFamily = Outfit), maxLines = 1, softWrap = false) }
+        Box(word) {
+            Text(
+                "FROST LAUNCHER",
+                modifier = Modifier.frostWordmarkGlow(),
+                style = PolyTheme.current.typography.body.copy(
+                    fontSize = 20.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 2.0.sp,
+                    fontFamily = Outfit,
+                    shadow = frostWordmarkTextShadow(),
+                ),
+                maxLines = 1,
+                softWrap = false,
+            )
+        }
     }
 }
 

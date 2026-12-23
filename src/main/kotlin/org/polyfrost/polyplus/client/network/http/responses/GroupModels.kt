@@ -42,6 +42,8 @@ data class GroupMessageSessionInvite(
     val id: Int,
     @SerialName("session_id") val sessionId: String,
     val status: String,
+    @SerialName("server_address") val serverAddress: String? = null,
+    @SerialName("server_name") val serverName: String? = null,
 )
 
 @Serializable

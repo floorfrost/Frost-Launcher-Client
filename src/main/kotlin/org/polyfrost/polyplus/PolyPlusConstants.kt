@@ -36,5 +36,6 @@ object PolyPlusConstants {
     const val LOADER = "fabric"
     //?}
 
-    const val DISCORD_URL = "https://github.com/floorfrost/Frost-Launcher-Client"
+    const val DISCORD_URL = "https://discord.gg/aM8aeQ72Pd"
+    const val YOUTUBE_URL = "https://youtube.com/@floorfrost?si=NBHKZMIU8cIEsBQx"
 }

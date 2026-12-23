@@ -76,7 +76,7 @@ object PolyPlusCommands {
             })
             .then(commands.literal("version").executes { ctx ->
                 ctx.source.sendFeedback(
-                    Component.literal("PolyPlus Client version: ${PolyPlusConstants.VERSION}")
+                    Component.literal("Frost Launcher Client version: ${PolyPlusConstants.VERSION}")
                         .withStyle(ChatFormatting.AQUA),
                 )
                 Command.SINGLE_SUCCESS
@@ -84,7 +84,7 @@ object PolyPlusCommands {
             .then(commands.literal("sharepack").executes { ctx ->
                 if (P2PSessionManager.currentSessionId == null) {
                     ctx.source.sendFeedback(
-                        Component.literal("You're not hosting a Poly+ world, so there's nobody to share a pack with.")
+                        Component.literal("You're not hosting a Frost world, so there's nobody to share a pack with.")
                             .withStyle(ChatFormatting.RED),
                     )
                 } else {

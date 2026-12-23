@@ -9,6 +9,7 @@ import net.minecraft.client.gui.screens.TitleScreen
 import org.apache.logging.log4j.LogManager
 import org.polyfrost.oneconfig.api.ui.v1.ExperimentalOneConfigUiApi
 import org.polyfrost.polyplus.client.PolyPlusConfig
+import org.polyfrost.polyplus.client.frost.FrostAuthService
 import org.polyfrost.polyplus.client.gui.MainMenuReplacement
 import org.polyfrost.polyplus.client.gui.PolyPlusLobbyScreen
 import org.polyfrost.polyplus.client.gui.ScreenFocus
@@ -121,6 +122,7 @@ object SocialOverlay {
 /** One place to kick every repository's initial fetch when the overlay opens. */
 internal object SocialRefresh {
     fun refreshAll() {
+        FrostAuthService.tryAutoSignIn()
         FriendsRepository.refreshAll()
         GroupsRepository.refreshGroups()
         // GlobalChatRepository.refreshHistory() // Global chat is disabled for now.

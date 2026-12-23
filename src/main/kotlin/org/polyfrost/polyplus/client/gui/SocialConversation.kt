@@ -134,8 +134,20 @@ internal fun WorldInviteBanner(invite: SessionInvite) {
     ) {
         SocialAvatar(invite.sender, 32.dp)
         Column(Modifier.weight(1f)) {
-            Text("${PlayerNamesRepository.displayName(invite.sender)} invited you to their world", style = PolyTheme.current.typography.label.copy(fontWeight = FontWeight.Normal))
-            Text("Session invite", color = SocialTextSecondary, style = PolyTheme.current.typography.caption)
+            val targetLabel = invite.serverName?.takeIf { it.isNotBlank() } ?: invite.serverAddress
+            Text(
+                if (targetLabel != null) {
+                    "${PlayerNamesRepository.displayName(invite.sender)} invited you to $targetLabel"
+                } else {
+                    "${PlayerNamesRepository.displayName(invite.sender)} invited you to their world"
+                },
+                style = PolyTheme.current.typography.label.copy(fontWeight = FontWeight.Normal),
+            )
+            Text(
+                invite.serverAddress?.let { "Server · $it" } ?: "Session invite",
+                color = SocialTextSecondary,
+                style = PolyTheme.current.typography.caption,
+            )
         }
         TextButton(text = "Decline", onClick = { SessionsRepository.decline(invite) }, modifier = Modifier.height(34.dp))
         TextButton(
@@ -351,8 +363,20 @@ private fun InviteMessageCard(
     outgoing: Boolean,
     incomingInvites: List<SessionInvite>,
 ) {
-    val live = incomingInvites.firstOrNull { it.id == invite.id }
+    val live = incomingInvites.firstOrNull { it.id == invite.id || it.sessionId == invite.sessionId }
+        ?: invite.serverAddress?.takeIf { !outgoing && invite.status == "pending" && it.isNotBlank() }?.let { addr ->
+            SessionInvite(
+                id = invite.id,
+                sessionId = invite.sessionId,
+                sender = message.sender,
+                createdAt = message.sentAt,
+                status = invite.status,
+                serverAddress = addr,
+                serverName = invite.serverName,
+            )
+        }
     val warning = PolyTheme.current.warning
+    val targetLabel = invite.serverName?.takeIf { it.isNotBlank() } ?: invite.serverAddress
 
     Row(
         modifier = Modifier
@@ -368,7 +392,12 @@ private fun InviteMessageCard(
         SocialAvatar(message.sender, 32.dp)
         Column(Modifier.weight(1f)) {
             Text(
-                if (outgoing) "You invited them to your world" else "${PlayerNamesRepository.displayName(message.sender)} invited you to their world",
+                when {
+                    outgoing && targetLabel != null -> "You invited them to $targetLabel"
+                    outgoing -> "You invited them to your world"
+                    targetLabel != null -> "${PlayerNamesRepository.displayName(message.sender)} invited you to $targetLabel"
+                    else -> "${PlayerNamesRepository.displayName(message.sender)} invited you to their world"
+                },
                 style = PolyTheme.current.typography.label.copy(fontWeight = FontWeight.Normal),
             )
             Text(
@@ -376,7 +405,7 @@ private fun InviteMessageCard(
                     "accepted" -> "Accepted"
                     "declined" -> "Declined"
                     "expired" -> "Expired"
-                    else -> "Session invite"
+                    else -> invite.serverAddress?.let { "Server · $it" } ?: "Session invite"
                 },
                 color = SocialTextSecondary,
                 style = PolyTheme.current.typography.caption,

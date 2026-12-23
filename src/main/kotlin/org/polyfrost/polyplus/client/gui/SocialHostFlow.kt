@@ -456,7 +456,7 @@ private fun WorldConfigurationModal(
 }
 
 private fun socialHostModeLabel(mode: HostMode): String = when (mode) {
-    HostMode.FRIENDS -> "Friends (Poly+)"
+    HostMode.FRIENDS -> "Friends (Frost)"
     HostMode.LAN -> "LAN"
 }
 
@@ -517,7 +517,7 @@ private fun InviteFriendsModal(
         }
 
         when (val status = eosStatus) {
-            EosStatus.Connecting -> Text("Connecting to Poly+ multiplayer services...", color = SocialTextSecondary, style = PolyTheme.current.typography.small)
+            EosStatus.Connecting -> Text("Connecting to Frost multiplayer services...", color = SocialTextSecondary, style = PolyTheme.current.typography.small)
             is EosStatus.Failed -> Text(status.reason + " You can still host on LAN.", color = PolyTheme.current.warning, style = PolyTheme.current.typography.small)
             EosStatus.Ready -> {}
         }

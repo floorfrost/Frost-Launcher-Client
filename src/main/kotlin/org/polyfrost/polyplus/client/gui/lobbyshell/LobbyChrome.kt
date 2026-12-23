@@ -514,7 +514,7 @@ private fun NavbarRow(lobby: LobbyShell, screen: Screen, unread: Boolean) {
     }
 }
 
-private const val NAV_SIDE = 490
+private const val NAV_SIDE = 524
 private const val INLINE_MENU_INTEGRATIONS = 1
 private const val INVITE_PENDING = "pending"
 
@@ -525,6 +525,7 @@ private fun ProfileCluster(lobby: LobbyShell, screen: Screen) {
         val mc = Minecraft.getInstance()
         ServiceStatusButton()
         NavIconButton(SOCIAL_ASSETS + "discord.svg", "Join our Discord", { ClientPlatform.openUri(PolyPlusConstants.DISCORD_URL) })
+        NavIconButton(SOCIAL_ASSETS + "youtube.svg", "YouTube", { ClientPlatform.openUri(PolyPlusConstants.YOUTUBE_URL) })
         NotificationsButton()
         ModMenuSlot(screen)
         MenuIntegrationSlots(integrations.take(INLINE_MENU_INTEGRATIONS), screen)

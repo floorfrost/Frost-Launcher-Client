@@ -77,7 +77,6 @@ import org.polyfrost.design.ui.components.rememberHoverState
 import org.polyfrost.design.ui.components.selectableRow
 import org.polyfrost.design.ui.theme.PolyTheme
 import org.polyfrost.polyplus.client.PolyPlusMainMenuConfig
-import org.polyfrost.polyplus.client.gui.lobbyshell.ConsentStep
 import org.polyfrost.polyplus.client.gui.lobbyshell.CustomizeKit
 import org.polyfrost.polyplus.client.gui.lobbyshell.DrillRow
 import org.polyfrost.polyplus.client.gui.lobbyshell.LobbyIcon
@@ -86,14 +85,12 @@ import org.polyfrost.polyplus.client.gui.lobbyshell.PanelHint
 import org.polyfrost.polyplus.client.gui.lobbyshell.PanelPageColumn
 import org.polyfrost.polyplus.client.gui.lobbyshell.PanelPageSwitch
 import org.polyfrost.polyplus.client.gui.lobbyshell.PanelSection
-import org.polyfrost.polyplus.client.gui.lobbyshell.PanelToggle
 import org.polyfrost.polyplus.client.gui.lobbyshell.card
 import org.polyfrost.polyplus.client.gui.lobbyshell.headShape
 import org.polyfrost.polyplus.client.gui.lobbyshell.panel
 import org.polyfrost.polyplus.client.gui.preview.PlayerPreview
 import org.polyfrost.polyplus.client.gui.preview.PlayerPreviewSource
 import org.polyfrost.polyplus.client.launcher.OneLauncherAccounts
-import org.polyfrost.polyplus.client.social.DiscordLink
 import org.polyfrost.polyplus.client.utils.ClientPlatform
 import java.util.UUID
 
@@ -101,15 +98,12 @@ internal enum class AccountsPage(val title: String) {
     Home("Accounts"),
     AddMicrosoft("Add Microsoft account"),
     AddOffline("Add offline account"),
-    OnlineServices("Online services"),
 }
 
 internal class AccountsPanelState(val actions: AccountActions) {
     var page by mutableStateOf(AccountsPage.Home)
         private set
     var forward by mutableStateOf(true)
-        private set
-    var consentVersion by mutableIntStateOf(0)
         private set
     var pendingId by mutableStateOf<UUID?>(null)
         private set
@@ -162,12 +156,6 @@ internal class AccountsPanelState(val actions: AccountActions) {
         actions.refresh(account)
     }
 
-    fun consentGiven() {
-        consentVersion++
-        DiscordLink.refresh()
-        open(AccountsPage.Home)
-    }
-
     internal fun sync() {
         if (actions.idle) pendingId = null
         when (page) {
@@ -209,9 +197,6 @@ internal fun AccountsPanelContent(state: AccountsPanelState) {
             AccountsPage.Home -> AccountsHome(state)
             AccountsPage.AddMicrosoft -> MicrosoftPage(state)
             AccountsPage.AddOffline -> OfflinePage(state)
-            AccountsPage.OnlineServices -> PanelPageColumn {
-                ConsentStep("Linking Discord needs online services.", Modifier.fillMaxWidth(), { state.back() }, state::consentGiven)
-            }
         }
     }
 }
@@ -281,10 +266,6 @@ private fun AccountsHome(state: AccountsPanelState) {
                 DrillRow("globe-01", "Add Microsoft account", null, { state.open(AccountsPage.AddMicrosoft) }, enabled = actions.idle)
                 DrillRow("user-plus-01", "Add offline account", null, { state.open(AccountsPage.AddOffline) }, enabled = actions.idle)
             }
-        }
-        PanelSection("Connected", divider = showAccounts) {
-            ConnectedRows(state)
-            PanelHint("More connections are coming.")
         }
     }
 }
@@ -396,109 +377,6 @@ private fun AccountRow(state: AccountsPanelState, account: OneLauncherAccounts.A
                 }
             }
         }
-    }
-}
-
-@Composable
-private fun ConnectedRows(state: AccountsPanelState) {
-    val online = remember(state.consentVersion) { DiscordLink.available() }
-    if (!online) {
-        DrillRow("globe-01", "Turn on online services", null, { state.open(AccountsPage.OnlineServices) })
-        PanelHint("Linking Discord needs online services.")
-        return
-    }
-    val active = state.actions.accounts?.firstOrNull { it.active }
-    if (active != null && !active.microsoft) {
-        ServiceRow("Discord", "Discord linking needs a Microsoft account", warn = false, enabled = false) {}
-        return
-    }
-    DiscordRow()
-}
-
-@Composable
-private fun DiscordRow() {
-    LaunchedEffect(ClientPlatform.localPlayerUuid()) { DiscordLink.refresh() }
-    val state by DiscordLink.state.collectAsState()
-    val link = state.link
-    var confirmUnlink by remember { mutableStateOf(false) }
-    LaunchedEffect(link) { if (link == null) confirmUnlink = false }
-    val name = with(DiscordLink) { link?.label() }
-    val signedOut = state.unavailable == DiscordLink.Unavailable.SignedOut
-    val subtitle = when {
-        signedOut -> "Couldn't sign in to PolyPlus"
-        state.waiting -> "Finish in your browser"
-        state.unlinking -> "Unlinking…"
-        confirmUnlink -> "Unlink?"
-        name != null -> name
-        !state.loaded -> "Checking…"
-        else -> "Not linked"
-    }
-    ServiceRow("Discord", subtitle, confirmUnlink || signedOut) {
-        val theme = PolyTheme.current
-        when {
-            signedOut -> TextButton(text = "Retry", onClick = DiscordLink::refresh, size = ControlSize.Compact)
-            state.waiting -> TextButton(text = "Cancel", onClick = DiscordLink::cancelLink, size = ControlSize.Compact)
-            state.unlinking -> Spinner(PolyTheme.accent)
-            confirmUnlink && link != null -> {
-                RowIcon("check", "Unlink Discord", SocialDangerText, true) {
-                    confirmUnlink = false
-                    DiscordLink.unlink()
-                }
-                RowIcon("x-close", "Keep Discord linked", theme.textColorSecondary, true) { confirmUnlink = false }
-            }
-            link != null -> TextButton(text = "Unlink", onClick = { confirmUnlink = true }, size = ControlSize.Compact)
-            state.loaded -> TextButton(text = "Link", onClick = DiscordLink::startLink, size = ControlSize.Compact, style = ControlStyle.Primary)
-            else -> Spinner(theme.textColorSecondary)
-        }
-    }
-    val url = state.url
-    if (state.waiting && url != null) {
-        PanelHint("Browser didn't open? Copy the link and paste it into your browser.")
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            TextButton(
-                text = "Copy link",
-                icon = ASSETS + "copy-01.svg",
-                onClick = { copyToClipboard(url) },
-                modifier = Modifier.weight(1f),
-            )
-            TextButton(
-                text = "Open again",
-                icon = ASSETS + "link-external-01.svg",
-                onClick = { ClientPlatform.openUri(url) },
-                modifier = Modifier.weight(1f),
-            )
-        }
-    }
-    if (link == null && state.loaded && !signedOut) {
-        PanelToggle("Join the Polyfrost Discord", state.joinServer, DiscordLink::setJoinServer)
-    }
-}
-
-@Composable
-private fun ServiceRow(title: String, subtitle: String, warn: Boolean, enabled: Boolean = true, trailing: @Composable () -> Unit) {
-    val theme = PolyTheme.current
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .height(CustomizeKit.RowHeight)
-            .graphicsLayer { alpha = if (enabled) 1f else theme.disabledAlpha }
-            .padding(horizontal = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        Box(Modifier.size(HEAD_SIZE), contentAlignment = Alignment.Center) { LobbyIcon("discord", theme.textColor, 20.dp) }
-        Column(Modifier.weight(1f)) {
-            Text(title, color = theme.textColor, style = theme.typography.body, maxLines = 1, overflow = TextOverflow.Ellipsis, softWrap = false)
-            Text(
-                subtitle,
-                color = if (warn) SocialDangerText else theme.textColorSecondary,
-                style = theme.typography.small,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                softWrap = false,
-            )
-        }
-        trailing()
     }
 }
 

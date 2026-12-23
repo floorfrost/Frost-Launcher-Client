@@ -493,7 +493,7 @@ private fun RowScope.HeaderAction(window: SocialWindowState, state: SocialPageSt
 
 @Composable
 private fun InviteGroupButton(group: GroupSummary) {
-    TextButton(text = "Invite to world", onClick = { SocialHosting.inviteGroup(group, ChatIdentity.selfId()) }, modifier = Modifier, style = ControlStyle.Primary, size = ControlSize.Large)
+    TextButton(text = SocialHosting.inviteActionLabel, onClick = { SocialHosting.inviteGroup(group, ChatIdentity.selfId()) }, modifier = Modifier, style = ControlStyle.Primary, size = ControlSize.Large)
 }
 
 @Composable

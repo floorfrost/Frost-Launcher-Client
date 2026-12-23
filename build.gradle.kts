@@ -651,7 +651,7 @@ tasks.withType<ProcessResources>().configureEach {
                 "mod_id" to modId,
                 "mod_name" to modName,
                 "mod_version" to modVersion,
-                "mod_description" to "Various expansions for the OneClient 'modpack'",
+                "mod_description" to "Frost Launcher Client companion mod",
                 "minor_mc_version" to minecraftPredicate,
                 "oneconfig_version" to oneconfigVersion,
                 "polycompose_version" to polycomposeVersion,

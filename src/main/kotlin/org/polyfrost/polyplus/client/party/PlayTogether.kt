@@ -12,10 +12,10 @@ import org.polyfrost.oneconfig.api.notifications.v1.Notifications
 import org.polyfrost.polyplus.client.PolyPlusClient
 import org.polyfrost.polyplus.client.PolyPlusConfig
 import org.polyfrost.polyplus.client.PolyPlusPartyConfig
+import org.polyfrost.polyplus.client.frost.FrostSocialService
 import org.polyfrost.polyplus.client.host.HostWorldManager
 import org.polyfrost.polyplus.client.launcher.SessionRefresh
 import org.polyfrost.polyplus.client.network.http.PartyApi
-import org.polyfrost.polyplus.client.network.http.SessionsApi
 import org.polyfrost.polyplus.client.network.http.responses.LocationKind
 import org.polyfrost.polyplus.client.network.http.responses.Party
 import org.polyfrost.polyplus.client.network.http.responses.PartyMember
@@ -414,7 +414,7 @@ object PlayTogether {
         current.stage = Stage.CONNECTING
         current.connectAt = System.currentTimeMillis()
         PolyPlusClient.SCOPE.launch {
-            val invite = SessionsApi.incomingInvites().getOrNull()?.firstOrNull { it.id == inviteId }
+            val invite = FrostSocialService.incomingTogetherInvites().getOrNull()?.firstOrNull { it.id == inviteId }
             if (invite == null) {
                 ClientPlatform.runOnMain { failed(current, "The world invite is gone") }
                 return@launch

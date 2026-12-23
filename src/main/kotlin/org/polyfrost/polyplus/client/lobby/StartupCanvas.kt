@@ -80,7 +80,7 @@ private class StartupTexture(private val path: String) : TextureProvider2d() {
 
 internal object StartupTextures {
     private val mark = listOf(StartupArt("mark_64", 64, 64), StartupArt("mark_128", 128, 128), StartupArt("mark_256", 256, 256))
-    private val word = listOf(StartupArt("word_54", 54, 289), StartupArt("word_108", 108, 577), StartupArt("word_216", 216, 1154))
+    private val word = listOf(StartupArt("word_54", 54, 474), StartupArt("word_108", 108, 949), StartupArt("word_216", 216, 1898))
     val pixel = StartupArt("pixel", 1, 1)
     private var loaded = false
 

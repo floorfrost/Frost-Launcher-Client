@@ -93,6 +93,8 @@ import org.polyfrost.design.ui.components.ProvidePopupSounds
 import org.polyfrost.design.ui.components.Icon as OneConfigIcon
 import org.polyfrost.design.ui.components.Text
 import org.polyfrost.design.ui.components.TextButton
+import org.polyfrost.polyplus.client.gui.lobbyshell.frostWordmarkGlow
+import org.polyfrost.polyplus.client.gui.lobbyshell.frostWordmarkTextShadow
 import org.polyfrost.design.ui.components.TooltipPlacement
 import org.polyfrost.design.ui.components.rememberAnchoredPosition
 import org.polyfrost.design.ui.components.rememberHoverState
@@ -471,7 +473,7 @@ private fun CenterColumn(modifier: Modifier, actions: MenuActions) {
         Spacer(Modifier.height(16.dp))
         Box(contentAlignment = Alignment.Center) {
             Text("FROST LAUNCHER", modifier = Modifier.offset(y = 3.dp), color = PolyTheme.current.onMediaShadow.copy(alpha = WORDMARK_SHADOW_ALPHA), style = PolyTheme.current.typography.body.copy(fontSize = 36.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.0.sp, fontFamily = Outfit), textAlign = TextAlign.Center)
-            Text("FROST LAUNCHER", color = PolyTheme.current.onMedia, style = PolyTheme.current.typography.body.copy(fontSize = 36.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.0.sp, fontFamily = Outfit), textAlign = TextAlign.Center)
+            Text("FROST LAUNCHER", modifier = Modifier.frostWordmarkGlow(thicknessDp = 2.5f, offsetBelowDp = 5f), color = PolyTheme.current.onMedia, style = PolyTheme.current.typography.body.copy(fontSize = 36.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.0.sp, fontFamily = Outfit, shadow = frostWordmarkTextShadow()), textAlign = TextAlign.Center)
         }
         Spacer(Modifier.height(48.dp))
         Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(14.dp)) {

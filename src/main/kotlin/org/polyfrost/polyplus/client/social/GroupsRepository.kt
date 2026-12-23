@@ -22,6 +22,7 @@ import java.time.Instant
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicLong
+import kotlin.math.abs
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -59,6 +60,10 @@ object GroupsRepository {
     private val shownConversations = ViewCounts()
     private val readingConversations = ViewCounts()
     private val messageToasts = ConcurrentHashMap<Int, CopyOnWriteArrayList<Notification>>()
+    private val seenGroupTimestamps = ConcurrentHashMap<Int, String>()
+
+    @Volatile
+    private var initialSyncCompleted = false
 
     private val readThrough = ConcurrentHashMap<Int, Long>()
     private val readFence = ConcurrentHashMap<Int, Long>()
@@ -98,13 +103,48 @@ object GroupsRepository {
         val cached = messagesByGroup.keys.toSet()
         val ticket = refreshTicket.incrementAndGet()
         return FrostSocialService.listGroups().map { page ->
-            if (cursor == null && page.cursor == null) messagesByGroup.keys.removeAll(cached - page.items.mapTo(HashSet()) { it.id })
+            if (cursor == null && page.cursor == null) {
+                messagesByGroup.keys.removeAll(cached - page.items.mapTo(HashSet()) { it.id })
+                handleGroupSyncDeltas(page.items, ticket)
+            }
             page.copy(items = page.items.map { if (it.unread && ticket <= (readFence[it.id] ?: 0L)) it.copy(unread = false) else it })
         }
     }
 
+    private fun handleGroupSyncDeltas(items: List<GroupSummary>, ticket: Long) {
+        val selfId = ChatIdentity.selfId()
+        val notifyReady = initialSyncCompleted
+        for (group in items) {
+            val prevAt = seenGroupTimestamps[group.id]
+            val last = group.lastMessage
+            val nextAt = last?.sentAt.orEmpty()
+            if (nextAt.isNotEmpty()) seenGroupTimestamps[group.id] = nextAt
+
+            if (group.id in shownConversations) {
+                loadMessages(group.id)
+            }
+
+            val unreadVisible = group.unread && ticket > (readFence[group.id] ?: 0L)
+            if (
+                notifyReady &&
+                unreadVisible &&
+                last != null &&
+                last.sender != selfId &&
+                group.id !in readingConversations &&
+                nextAt != prevAt &&
+                !last.content.startsWith("Invited you to ")
+            ) {
+                val dedupId = abs("${group.id}:${last.sentAt}:${last.sender}".hashCode().toLong()) + 1L
+                notifyMessageReceived(group.id, dedupId, last.sender, last.content)
+            }
+        }
+        initialSyncCompleted = true
+    }
+
     fun reset() {
         messagesByGroup.clear()
+        seenGroupTimestamps.clear()
+        initialSyncCompleted = false
         readThrough.clear()
         readFence.clear()
         markReadFailures.clear()
@@ -168,9 +208,9 @@ object GroupsRepository {
             .onSuccess { page ->
                 val flow = messagesByGroup.getOrPut(groupId) { MutableStateFlow(emptyList()) }
                 flow.value = if (before == null) {
-                    page.sortedBy { it.sentAt }
+                    page
                 } else {
-                    (page + flow.value).distinctBy { it.id }.sortedBy { it.sentAt }
+                    (page + flow.value).distinctBy { it.id }.sortedBy { runCatching { Instant.parse(it.sentAt).toEpochMilli() }.getOrDefault(0L) }
                 }
             }
             .onFailure { LOGGER.error("Failed to load messages for group $groupId", it) }

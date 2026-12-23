@@ -40,6 +40,7 @@ import java.time.temporal.ChronoUnit
 import java.util.Locale
 import java.util.UUID
 import org.polyfrost.polyplus.client.utils.ClientPlatform
+import org.polyfrost.polyplus.compat.E4mcCompat
 
 private const val MINUTES_PER_HOUR = 60L
 private const val HOURS_PER_DAY = 24L
@@ -143,7 +144,17 @@ internal class LiveSocialSource : SocialSource {
         val invites by SessionsRepository.incomingInvites.collectAsState()
         val names by PlayerNamesRepository.names.collectAsState()
         val hosted by P2PSessionManager.currentSessionIdFlow.collectAsState()
-        val worldInvited = SocialHosting.invited(hosted)
+        val serverSession = SocialHosting.serverSessionId
+        val activeSession = hosted ?: serverSession
+        val serverTarget = SocialHosting.currentServer()
+        val e4mcLink = E4mcCompat.link
+        val hostingLabel = when {
+            hosted != null -> "Your world"
+            serverTarget != null -> serverTarget.name
+            e4mcLink != null -> SocialHosting.worldName ?: "Shared world"
+            else -> null
+        }
+        val worldInvited = SocialHosting.invited(activeSession)
         val actAs by ChatIdentity.actAs.collectAsState()
         val delegations by ChatIdentity.delegations.collectAsState()
         val special by SpecialChatRepository.status.collectAsState()
@@ -160,7 +171,7 @@ internal class LiveSocialSource : SocialSource {
             )
         }
         LaunchedEffect(groups, hidden) { HiddenConversations.reveal(groups) }
-        return remember(friends, incoming, outgoing, blocked, groups, invites, names, hosted, worldInvited, actAs, delegations, special, responded, scanning, partyInvites, party, hidden, paging) {
+        return remember(friends, incoming, outgoing, blocked, groups, invites, names, activeSession, hostingLabel, worldInvited, actAs, delegations, special, responded, scanning, partyInvites, party, hidden, paging) {
             val byId = friends.associateBy { it.player }
             val inviters = invites.filter { it.status == INVITE_PENDING }.map { it.sender } + partyInvites.map { it.sender }
             val person = { id: String -> personOf(id, byId[id], party, names, inviters) }
@@ -173,8 +184,8 @@ internal class LiveSocialSource : SocialSource {
                 threads = threadsOf(shown, person, names, responded),
                 worlds = invites.filter { it.status == INVITE_PENDING || it.status == INVITE_ACCEPTED }
                     .sortedBy { it.status == INVITE_ACCEPTED }
-                    .map { SocialWorld(it.id, person(it.sender), null, it.status == INVITE_ACCEPTED, buildLabel(it)) },
-                hosting = hosted?.let { "Your world" },
+                    .map { SocialWorld(it.id, person(it.sender), it.serverName, it.status == INVITE_ACCEPTED, it.serverAddress?.let { "Server" } ?: buildLabel(it), it.serverAddress) },
+                hosting = hostingLabel,
                 actAs = actAs,
                 delegations = delegations.map(person),
                 specialTarget = special?.isSpecialChatTarget == true,
@@ -194,7 +205,7 @@ internal class LiveSocialSource : SocialSource {
             seed = seedOf(id),
             realSkin = true,
             online = online == true,
-            worldInvited = id in SocialHosting.invited(P2PSessionManager.currentSessionId),
+            worldInvited = id in SocialHosting.invited(SocialHosting.activeInviteSessionId),
             since = friend?.since?.let(::sinceLabel),
             presenceKnown = online != null,
             pendingInvite = inviters.any { PartyRepository.samePlayer(it, id) },
@@ -220,7 +231,11 @@ internal class LiveSocialSource : SocialSource {
                 group = isGroup,
                 preview = last?.content?.let { content -> author?.let { "$it: $content" } ?: content },
                 brief = last?.content?.let { content ->
-                    val text = if (content == WORLD_INVITE_MESSAGE) "Sent a world invite" else content
+                    val text = when {
+                        content == WORLD_INVITE_MESSAGE -> "Sent a world invite"
+                        content.startsWith("Invited you to ") -> content
+                        else -> content
+                    }
                     if (mine) "You: $text" else author?.let { "$it: $text" } ?: text
                 },
                 party = group.kind == GroupKind.Party,
@@ -300,6 +315,10 @@ internal class LiveSocialSource : SocialSource {
 
     override fun join(world: SocialWorld) {
         val invite = inviteFor(world) ?: return
+        if (!world.serverAddress.isNullOrBlank()) {
+            SessionsRepository.accept(invite)
+            return
+        }
         PartyJoin.world(world.name ?: "${world.host.name}'s world") { SessionsRepository.accept(invite) }
     }
 
