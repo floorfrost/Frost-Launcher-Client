@@ -189,13 +189,13 @@ private fun InboxList(state: SocialPageState, snapshot: SocialSnapshot, modifier
     val items = inboxItems(snapshot, state.source)
     Column(modifier.panel().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            PanelTitle("Invites and requests")
+            PanelTitle("Friend requests")
             if (snapshot.waiting > 0) Text("${snapshot.countLabel(snapshot.waiting, SocialList.Incoming)} new", color = PolyTheme.current.mutedText, style = PolyTheme.current.typography.body, maxLines = 1, overflow = TextOverflow.Ellipsis, softWrap = false)
         }
         val paging = listPaging(state.source, snapshot, true, SocialList.Incoming, SocialList.Outgoing)
         if (items.isEmpty()) {
             FillWhenEmpty(paging)
-            EmptyState("Nothing waiting", Modifier.weight(1f).fillMaxWidth(), text = "Invites and friend requests show up here.")
+            EmptyState("Nothing waiting", Modifier.weight(1f).fillMaxWidth(), text = "Friend requests show up here.")
             return@Column
         }
         ScrollFade(Modifier.weight(1f).fillMaxWidth(), 0.dp, paging = paging) {

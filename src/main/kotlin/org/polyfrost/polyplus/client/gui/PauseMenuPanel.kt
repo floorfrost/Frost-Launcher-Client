@@ -130,7 +130,7 @@ object PauseMenuPanel {
         *///?} else {
         val menuHasWorldSlot = false
         //?}
-        val hostWorld = social && singleplayer && !menuHasWorldSlot
+        val hostWorld = false
         if (PolyPlusPauseConfig.compactPauseMenuPanel) return compactLayout(screenHeight, menuLeft, menuRight, lastRow, social, hostWorld)
         val rightRoom = screenWidth - menuRight - MENU_GAP
         val rightWidth = minOf(WIDTH, rightRoom - MIN_EDGE_MARGIN)

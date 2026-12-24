@@ -407,9 +407,6 @@ private fun BoxScope.LobbyChrome(lobby: LobbyShell, screen: Screen, feed: LobbyF
     if (lobby.page != LobbyPage.Social) {
         SocialToastHost(Modifier.padding(top = LobbyLayout.Top - ToastDefaults.margin))
     }
-    PlayTogetherBanner(Modifier.align(Alignment.TopCenter).padding(top = LobbyLayout.Top + LobbyLayout.Gap, start = LobbyLayout.Margin, end = LobbyLayout.Margin).a11yRegion(A11yRegion.Banner))
-    PlayTogetherHooks(lobby)
-    lobby.hostWorldId?.let { worldId -> HostWorldDialog(worldId, screen) { lobby.hostWorldId = null } }
     lobby.editing?.let { edit ->
         ServerEditDialog(
             server = edit.server,
@@ -471,7 +468,7 @@ private fun Navbar(lobby: LobbyShell, screen: Screen) {
     val requests by FriendsRepository.incomingRequests.collectAsState()
     val invites by SessionsRepository.incomingInvites.collectAsState()
     val partyInvites by PartyRepository.incomingInvites.collectAsState()
-    val unread = groups.any { it.unread } || requests.isNotEmpty() || partyInvites.isNotEmpty() || invites.any { it.status == INVITE_PENDING }
+    val unread = groups.any { it.unread } || requests.isNotEmpty()
     NavbarRow(lobby, screen, unread)
 }
 

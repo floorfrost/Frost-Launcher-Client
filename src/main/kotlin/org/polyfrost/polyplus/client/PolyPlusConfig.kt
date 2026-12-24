@@ -423,236 +423,59 @@ object PolyPlusConfig : Config("${PolyPlusConstants.ID}.json", "${PolyPlusConsta
     )
     var autoRefreshSession = true
 
-    @JvmStatic
-    @Switch(
-        title = "Enable Party Voice",
-        description = "Talk with your party. Changing this needs a restart.",
-        category = "Multiplayer",
-        subcategory = "Voice",
-    )
-    var voiceEnabled = true
+    @JvmStatic @Include
+    var voiceEnabled = false
 
-    @JvmStatic
-    @Switch(
-        title = "Join Party Voice Automatically",
-        description = "Join voice as soon as you join a party.",
-        category = "Multiplayer",
-        subcategory = "Voice",
-    )
+    @JvmStatic @Include
     var voiceAutoJoin = false
 
-    @JvmStatic
-    @Dropdown(
-        title = "Input Mode",
-        description = "Send your voice when you speak, only while you hold a key, or whenever you speak except while you hold a key.",
-        options = ["Voice activity", "Push to talk", "Push to mute"],
-        category = "Multiplayer",
-        subcategory = "Voice",
-    )
+    @JvmStatic @Include
     var voiceInputMode: VoiceInputMode = VoiceInputMode.VOICE_ACTIVITY
 
-    @Keybind(
-        title = "Push to Talk",
-        description = "Hold to talk when Input Mode is Push to talk.",
-        category = "Multiplayer",
-        subcategory = "Voice",
-    )
-    var voicePushToTalkKeybind = OneConfigKeybind(intArrayOf(InputConstants.KEY_V), null, KeyModifiers.NONE, 0L) { state ->
-        PartyVoice.onPushToTalk(state)
-        true
-    }
-
-    @Keybind(
-        title = "Push to Mute",
-        description = "Hold to mute yourself when Input Mode is Push to mute.",
-        category = "Multiplayer",
-        subcategory = "Voice",
-    )
-    var voicePushToMuteKeybind = OneConfigKeybind(null, null, KeyModifiers.NONE, 0L) { state ->
-        PartyVoice.onPushToMute(state)
-        true
-    }
-
-    @JvmStatic
-    @Switch(
-        title = "Automatic Sensitivity",
-        description = "Let noise suppression tell your voice apart from other sounds instead of using a fixed threshold.",
-        category = "Multiplayer",
-        subcategory = "Voice",
-    )
+    @JvmStatic @Include
     var voiceAutoSensitivity = true
 
-    @JvmStatic
-    @Slider(
-        title = "Voice Activity Threshold",
-        description = "How loud you need to be before your voice is sent.",
-        min = 0f,
-        max = 100f,
-        step = 1f,
-        category = "Multiplayer",
-        subcategory = "Voice",
-    )
+    @JvmStatic @Include
     var voiceActivityThreshold = 50f
 
-    @JvmStatic
-    @Slider(
-        title = "Input Volume",
-        description = "Microphone volume, in percent.",
-        min = 0f,
-        max = 200f,
-        step = 5f,
-        category = "Multiplayer",
-        subcategory = "Voice",
-    )
+    @JvmStatic @Include
     var voiceInputVolume = 100f
 
-    @JvmStatic
-    @Slider(
-        title = "Output Volume",
-        description = "Party voice volume, in percent.",
-        min = 0f,
-        max = 200f,
-        step = 5f,
-        category = "Multiplayer",
-        subcategory = "Voice",
-    )
+    @JvmStatic @Include
     var voiceOutputVolume = 100f
 
-    @JvmStatic
-    @Slider(
-        title = "Proximity Range",
-        description = "In proximity mode, how far away in blocks you can still hear a party member.",
-        min = 16f,
-        max = 128f,
-        step = 1f,
-        category = "Multiplayer",
-        subcategory = "Voice",
-    )
+    @JvmStatic @Include
     var voiceProximityRange = 48f
 
-    @JvmStatic
-    @Switch(
-        title = "Use Java Sound for Voice",
-        description = "Use Java's own audio for peer-to-peer voice instead of OpenAL. Try this if your microphone or speaker doesn't work.",
-        category = "Multiplayer",
-        subcategory = "Voice",
-    )
+    @JvmStatic @Include
     var voiceJavaSound = false
 
-    @JvmStatic
-    @Switch(
-        title = "Try EOS Voice on Linux (Experimental)",
-        description = "Try Epic's voice rooms on Linux. If they fail, voice falls back to peer-to-peer. Changing this needs a restart.",
-        category = "Multiplayer",
-        subcategory = "Voice",
-    )
+    @JvmStatic @Include
     var voiceLinuxRtc = false
 
-    @JvmStatic
-    @Switch(
-        title = "Hide My IP in Voice",
-        description = "Send peer-to-peer voice through Epic relays so party members never see your IP.",
-        category = "Multiplayer",
-        subcategory = "Voice",
-    )
+    @JvmStatic @Include
     var voiceHideIp = true
 
-    @JvmStatic
-    @Switch(
-        title = "Noise Suppression",
-        description = "Filter out fans, typing and other background noise before your party hears you.",
-        category = "Multiplayer",
-        subcategory = "Voice",
-    )
+    @JvmStatic @Include
     var voiceNoiseSuppression = true
 
-    @JvmStatic
-    @Slider(
-        title = "Noise Suppression Strength",
-        description = "How much background noise to remove, in percent. Lower it if your voice sounds robotic.",
-        min = 0f,
-        max = 100f,
-        step = 5f,
-        category = "Multiplayer",
-        subcategory = "Voice",
-    )
+    @JvmStatic @Include
     var voiceNoiseStrength = 100f
 
-    @JvmStatic
-    @Switch(
-        title = "Echo Cancellation",
-        description = "Stop your party from hearing themselves through your speakers.",
-        category = "Multiplayer",
-        subcategory = "Voice",
-    )
+    @JvmStatic @Include
     var voiceEchoCancellation = false
 
-    @JvmStatic
-    @Switch(
-        title = "Read Out Voice Joins",
-        description = "Say out loud when someone joins or leaves party voice.",
-        category = "Multiplayer",
-        subcategory = "Voice",
-    )
+    @JvmStatic @Include
     var voiceAnnounceJoins = false
 
-    @JvmStatic
-    @Slider(
-        title = "Soundboard Volume",
-        description = "How loud your soundboard sounds are for your party, in percent.",
-        min = 0f,
-        max = 200f,
-        step = 5f,
-        category = "Multiplayer",
-        subcategory = "Soundboard",
-    )
+    @JvmStatic @Include
     var voiceSoundboardVolume = 100f
 
-    @JvmStatic
-    @Slider(
-        title = "Hear My Sounds",
-        description = "How loud you hear your own soundboard sounds, in percent. Set it to 0 to stay silent on your end.",
-        min = 0f,
-        max = 100f,
-        step = 5f,
-        category = "Multiplayer",
-        subcategory = "Soundboard",
-    )
+    @JvmStatic @Include
     var voiceSoundboardMonitor = 60f
 
-    @JvmStatic
-    @Slider(
-        title = "Other People's Sounds",
-        description = "How loud your party's soundboard sounds are for you, in percent.",
-        min = 0f,
-        max = 200f,
-        step = 5f,
-        category = "Multiplayer",
-        subcategory = "Soundboard",
-    )
+    @JvmStatic @Include
     var voiceSoundboardOthers = 100f
-
-    @Keybind(
-        title = "Soundboard",
-        description = "Hold to open the soundboard wheel, then let go to play the sound you picked.",
-        category = "Multiplayer",
-        subcategory = "Soundboard",
-    )
-    var soundboardWheelKeybind = OneConfigKeybind(null, null, KeyModifiers.NONE, 0L) { state ->
-        SoundboardKeybind.onKeybindState(state)
-        true
-    }
-
-    @Keybind(
-        title = "Stop Sounds",
-        description = "Stop every soundboard sound you're playing.",
-        category = "Multiplayer",
-        subcategory = "Soundboard",
-    )
-    var stopSoundsKeybind = OneConfigKeybind(null, null, KeyModifiers.NONE, 0L) { state ->
-        if (state) Soundboard.stopAll()
-        true
-    }
 
     @JvmStatic @Include
     var voiceSoundVolumes = ""
@@ -703,57 +526,15 @@ object PolyPlusConfig : Config("${PolyPlusConstants.ID}.json", "${PolyPlusConsta
     )
     var crashReports = true
 
-    @Keybind(
-        title = "Socials Menu",
-        subcategory = "Keybinds",
-        description = "Open the PolyPlus Socials menu",
+    @JvmStatic
+    @Dropdown(
+        title = "Social Menu Size",
+        description = "How much of the screen the Social menu takes up.",
+        options = ["Small", "Medium", "Large"],
+        subcategory = "Social Menu",
     )
-    var socialsMenuKeybind = OneConfigKeybind(intArrayOf(InputConstants.KEY_K), null, KeyModifiers.SHIFT, 0L) { state ->
-        if (state) {
-            SocialOverlay.toggle()
-        }
-        true
-    }
-
-    @Keybind(
-        title = "Emote Wheel",
-        subcategory = "Keybinds",
-        description = "Open the PolyPlus Emote Wheel",
-    )
-    var emoteWheelKeybind = OneConfigKeybind(null, null, KeyModifiers.NONE, 0L) { state ->
-        EmoteWheelKeybind.onKeybindState(state)
-        true
-    }
-
-    @Keybind(
-        title = "Stop Emote",
-        subcategory = "Keybinds",
-        description = "Stop the emote you're doing, or cancel a duo emote request",
-    )
-    var stopEmoteKeybind = OneConfigKeybind(null, null, KeyModifiers.NONE, 0L) { state ->
-        DuoEmotes.onStopKey(state)
-        true
-    }
-
-    @Keybind(
-        title = "Accept Duo Emote",
-        subcategory = "Keybinds",
-        description = "Join a duo emote someone asked you to do",
-    )
-    var acceptDuoEmoteKeybind = OneConfigKeybind(intArrayOf(InputConstants.KEY_Y), null, KeyModifiers.NONE, 0L) { state ->
-        DuoEmotes.onAcceptKey(state)
-        true
-    }
-
-    @Keybind(
-        title = "Decline Duo Emote",
-        subcategory = "Keybinds",
-        description = "Say no to a duo emote someone asked you to do",
-    )
-    var declineDuoEmoteKeybind = OneConfigKeybind(intArrayOf(InputConstants.KEY_N), null, KeyModifiers.NONE, 0L) { state ->
-        DuoEmotes.onDeclineKey(state)
-        true
-    }
+    var socialMenuSize: org.polyfrost.polyplus.client.gui.gamesocial.SocialMenuSize =
+        org.polyfrost.polyplus.client.gui.gamesocial.SocialMenuSize.MEDIUM
 
     @Keybind(
         title = "Open Wardrobe",
@@ -764,52 +545,6 @@ object PolyPlusConfig : Config("${PolyPlusConstants.ID}.json", "${PolyPlusConsta
         if (state) {
             PolyPlusOneConfigIntegration.openCosmeticsFromKeybind()
         }
-        true
-    }
-
-    @Keybind(
-        title = "Toggle Mute",
-        subcategory = "Keybinds",
-        description = "Mute or unmute your microphone in party voice",
-    )
-    var toggleMuteKeybind = OneConfigKeybind(null, null, KeyModifiers.NONE, 0L) { state ->
-        if (state) {
-            PartyVoice.onToggleMuteKey()
-        }
-        true
-    }
-
-    @Keybind(
-        title = "Toggle Deafen",
-        subcategory = "Keybinds",
-        description = "Deafen or undeafen yourself in party voice",
-    )
-    var toggleDeafenKeybind = OneConfigKeybind(null, null, KeyModifiers.NONE, 0L) { state ->
-        if (state) {
-            PartyVoice.onToggleDeafenKey()
-        }
-        true
-    }
-
-    @Keybind(
-        title = "Join/Leave Voice",
-        subcategory = "Keybinds",
-        description = "Join or leave party voice",
-    )
-    var joinLeaveVoiceKeybind = OneConfigKeybind(null, null, KeyModifiers.NONE, 0L) { state ->
-        if (state) {
-            PartyVoice.onJoinLeaveKey()
-        }
-        true
-    }
-
-    @Keybind(
-        title = "Ping",
-        subcategory = "Keybinds",
-        description = "Tap to ping what you're looking at. Hold to choose a ping.",
-    )
-    var pingKeybind = OneConfigKeybind(null, intArrayOf(InputConstants.MOUSE_BUTTON_MIDDLE), KeyModifiers.NONE, 0L) { state ->
-        PingInput.onKeybindState(state)
         true
     }
 
@@ -854,17 +589,6 @@ object PolyPlusConfig : Config("${PolyPlusConstants.ID}.json", "${PolyPlusConsta
             false
         }
 
-        hideIf("voiceLinuxRtc") { !EosRtcSupport.isLinux }
-        hideIf("voiceAnnounceJoins") { !VoiceAnnouncer.SUPPORTED }
-
-        addCallback("voiceJavaSound") { PartyVoice.onSettingsChanged(restartAudio = true) }
-
-        addCallback("voiceEchoCancellation") { PartyVoice.onSettingsChanged() }
-
-        for (option in listOf("voiceInputVolume", "voiceOutputVolume", "voiceProximityRange", "voiceHideIp", "voiceInputMode")) {
-            addCallback(option) { PartyVoice.onSettingsChanged() }
-        }
-
         addCallback("apiUrl") {
             LOGGER.info("API URL changed to $apiUrl, refreshing API data...")
             PolyConnection.reconnect()
@@ -875,10 +599,6 @@ object PolyPlusConfig : Config("${PolyPlusConstants.ID}.json", "${PolyPlusConsta
     fun migrateSocialsKeybind() {
         if (socialsKeybindMigrated) return
         socialsKeybindMigrated = true
-        if (moveOffOldSocialsDefault(socialsMenuKeybind)) {
-            LOGGER.info("Moved the Socials keybind off Shift + ` to {}", socialsMenuKeybind.displayName())
-            KeybindManager.refreshMinecraftBinding(socialsMenuKeybind)
-        }
         save()
     }
 }

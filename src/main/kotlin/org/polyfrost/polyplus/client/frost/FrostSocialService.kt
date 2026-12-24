@@ -60,12 +60,15 @@ import kotlin.math.abs
 object FrostSocialService {
     private val LOGGER = LogManager.getLogger("Frost/Social")
     private const val POLL_INTERVAL_MS = 4_000L
+    internal const val MESSAGE_TTL_MS = 24L * 60L * 60L * 1000L
+    private const val PRUNE_SWEEP_INTERVAL_MS = 10L * 60L * 1000L
 
     private val usersCache = ConcurrentHashMap<String, FrostUserRecord>()
     private val requestPairsByIntId = ConcurrentHashMap<Int, String>()
     private val chatKeyByGroupId = ConcurrentHashMap<Int, String>()
     private val groupIdByChatKey = ConcurrentHashMap<String, Int>()
     private val messageIdToKey = ConcurrentHashMap<String, String>()
+    private val lastChatPruneAt = ConcurrentHashMap<String, Long>()
     private val blockedUids = ConcurrentHashMap.newKeySet<String>()
     private val hostedRooms = ConcurrentHashMap<String, HostedRoomMeta>()
     private val roomIdByInviteIntId = ConcurrentHashMap<Int, String>()
@@ -124,6 +127,7 @@ object FrostSocialService {
         chatKeyByGroupId.clear()
         groupIdByChatKey.clear()
         messageIdToKey.clear()
+        lastChatPruneAt.clear()
         hostedRooms.clear()
         roomIdByInviteIntId.clear()
         FriendsRepository.friendsPaging.clear()
@@ -393,16 +397,28 @@ object FrostSocialService {
             val members = obj["members"]?.let { el ->
                 if (el is JsonObject) el.keys.toList() else if (el is JsonArray) el.mapNotNull { it.jsonPrimitive.content } else emptyList()
             } ?: emptyList()
+            val now = System.currentTimeMillis()
             val lastObj = obj["lastMessage"] as? JsonObject
-            val lastMsg = lastObj?.let {
-                val content = it["content"]?.jsonPrimitive?.content ?: return@let null
-                val sender = it["sender"]?.jsonPrimitive?.content ?: return@let null
-                val sentAt = it["sentAt"]?.jsonPrimitive?.longOrNull ?: 0L
-                GroupLastMessage(content, sender, Instant.ofEpochMilli(sentAt.coerceAtLeast(1L)).toString())
+            val lastAt = lastObj?.get("sentAt")?.jsonPrimitive?.longOrNull ?: 0L
+            val lastExpired = lastObj != null && isMessageExpired(lastAt, now)
+            val lastMsg = if (lastExpired) {
+                null
+            } else {
+                lastObj?.let {
+                    val content = it["content"]?.jsonPrimitive?.content ?: return@let null
+                    val sender = it["sender"]?.jsonPrimitive?.content ?: return@let null
+                    val sentAt = it["sentAt"]?.jsonPrimitive?.longOrNull ?: 0L
+                    GroupLastMessage(content, sender, Instant.ofEpochMilli(sentAt.coerceAtLeast(1L)).toString())
+                }
             }
             val lastReadAt = (obj["readAt"] as? JsonObject)?.get(session.uid)?.jsonPrimitive?.longOrNull ?: 0L
-            val lastAt = lastObj?.get("sentAt")?.jsonPrimitive?.longOrNull ?: 0L
             val unread = lastMsg != null && lastMsg.sender != session.uid && lastAt > lastReadAt
+            if (lastExpired || now - (lastChatPruneAt[chatKey] ?: 0L) >= PRUNE_SWEEP_INTERVAL_MS) {
+                lastChatPruneAt[chatKey] = now
+                PolyPlusClient.SCOPE.launch(Dispatchers.IO) {
+                    pruneExpiredMessagesForChat(chatKey, token, now, clearLastMessageIfExpired = lastExpired)
+                }
+            }
             summaries += GroupSummary(
                 id = gid,
                 kind = kind,
@@ -510,16 +526,139 @@ object FrostSocialService {
         if (txt == "null" || txt.isEmpty()) return@withContext Result.success(emptyList())
         val obj = runCatching { FrostFirebaseConfig.JSON.decodeFromString(JsonObject.serializer(), txt) }.getOrNull()
             ?: return@withContext Result.success(emptyList())
-        Result.success(parseMessagesObject(groupId, obj))
+        val now = System.currentTimeMillis()
+        lastChatPruneAt[chatKey] = now
+        val expiredKeys = expiredMessageKeys(obj, now)
+        if (expiredKeys.isNotEmpty()) {
+            val totalEntries = obj.entries.count { it.value is JsonObject }
+            val allExpired = expiredKeys.size >= totalEntries
+            PolyPlusClient.SCOPE.launch(Dispatchers.IO) {
+                deleteExpiredMessagesInRtdb(chatKey, totalEntries, expiredKeys, token, clearLastMessage = allExpired)
+            }
+        }
+        Result.success(parseMessagesObject(groupId, obj, nowMs = now))
     }
 
-    internal fun parseMessagesObject(groupId: Int, obj: JsonObject): List<GroupMessage> {
+    internal fun isMessageExpired(
+        sentAtMs: Long,
+        nowMs: Long = System.currentTimeMillis(),
+        ttlMs: Long = MESSAGE_TTL_MS,
+    ): Boolean = sentAtMs <= 0L || nowMs - sentAtMs >= ttlMs
+
+    internal fun expiredMessageKeys(
+        obj: JsonObject,
+        nowMs: Long = System.currentTimeMillis(),
+        ttlMs: Long = MESSAGE_TTL_MS,
+    ): List<String> = obj.entries.mapNotNull { (key, el) ->
+        val m = el as? JsonObject ?: return@mapNotNull null
+        val sentAtMs = m["sentAt"]?.jsonPrimitive?.longOrNull ?: 0L
+        if (isMessageExpired(sentAtMs, nowMs, ttlMs)) key else null
+    }
+
+    internal fun parseMessagesObject(
+        groupId: Int,
+        obj: JsonObject,
+        nowMs: Long? = null,
+        ttlMs: Long = MESSAGE_TTL_MS,
+    ): List<GroupMessage> {
         val parsed = obj.entries.mapNotNull { (key, el) ->
             val m = el as? JsonObject ?: return@mapNotNull null
+            val sentAtMs = m["sentAt"]?.jsonPrimitive?.longOrNull ?: 0L
+            if (nowMs != null && isMessageExpired(sentAtMs, nowMs, ttlMs)) return@mapNotNull null
             parseGroupMessage(groupId, key, m)
         }
         return parsed.sortedWith(compareBy<Triple<Long, String, GroupMessage>>({ it.first }, { it.second }))
             .map { it.third }
+    }
+
+    private suspend fun pruneExpiredMessagesForChat(
+        chatKey: String,
+        token: String,
+        nowMs: Long,
+        clearLastMessageIfExpired: Boolean,
+    ) {
+        val resp = runSuspendCatching {
+            PolyPlusClient.HTTP.get("${FrostFirebaseConfig.RTDB_BASE}/frostChats/$chatKey/messages.json") {
+                parameter("auth", token)
+            }
+        }.getOrNull()
+        val txt = resp?.takeIf { it.status.isSuccess() }?.bodyAsText()?.trim().orEmpty()
+        val obj = if (txt.isEmpty() || txt == "null") {
+            null
+        } else {
+            runCatching { FrostFirebaseConfig.JSON.decodeFromString(JsonObject.serializer(), txt) }.getOrNull()
+        }
+        if (obj == null) {
+            if (clearLastMessageIfExpired) {
+                runSuspendCatching {
+                    PolyPlusClient.HTTP.delete("${FrostFirebaseConfig.RTDB_BASE}/frostChats/$chatKey/meta/lastMessage.json") {
+                        parameter("auth", token)
+                    }
+                }
+            }
+            return
+        }
+        val expiredKeys = expiredMessageKeys(obj, nowMs)
+        val totalEntries = obj.entries.count { it.value is JsonObject }
+        val allExpired = totalEntries > 0 && expiredKeys.size >= totalEntries
+        if (expiredKeys.isNotEmpty() || clearLastMessageIfExpired) {
+            deleteExpiredMessagesInRtdb(
+                chatKey = chatKey,
+                totalEntries = totalEntries,
+                expiredKeys = expiredKeys,
+                token = token,
+                clearLastMessage = clearLastMessageIfExpired || allExpired,
+            )
+        }
+    }
+
+    private suspend fun deleteExpiredMessagesInRtdb(
+        chatKey: String,
+        totalEntries: Int,
+        expiredKeys: List<String>,
+        token: String,
+        clearLastMessage: Boolean,
+    ) {
+        if (expiredKeys.isNotEmpty()) {
+            var bulkSucceeded = false
+            if (totalEntries > 0 && expiredKeys.size >= totalEntries) {
+                val resp = runSuspendCatching {
+                    PolyPlusClient.HTTP.delete("${FrostFirebaseConfig.RTDB_BASE}/frostChats/$chatKey/messages.json") {
+                        parameter("auth", token)
+                    }
+                }.getOrNull()
+                bulkSucceeded = resp?.status?.isSuccess() == true
+            } else {
+                val patchPayload = buildJsonObject {
+                    expiredKeys.forEach { put(it, JsonNull) }
+                }.toString()
+                val resp = runSuspendCatching {
+                    PolyPlusClient.HTTP.request("${FrostFirebaseConfig.RTDB_BASE}/frostChats/$chatKey/messages.json") {
+                        method = HttpMethod.Patch
+                        parameter("auth", token)
+                        contentType(ContentType.Application.Json)
+                        setBody(patchPayload)
+                    }
+                }.getOrNull()
+                bulkSucceeded = resp?.status?.isSuccess() == true
+            }
+            if (!bulkSucceeded) {
+                for (key in expiredKeys) {
+                    runSuspendCatching {
+                        PolyPlusClient.HTTP.delete("${FrostFirebaseConfig.RTDB_BASE}/frostChats/$chatKey/messages/$key.json") {
+                            parameter("auth", token)
+                        }
+                    }
+                }
+            }
+        }
+        if (clearLastMessage) {
+            runSuspendCatching {
+                PolyPlusClient.HTTP.delete("${FrostFirebaseConfig.RTDB_BASE}/frostChats/$chatKey/meta/lastMessage.json") {
+                    parameter("auth", token)
+                }
+            }
+        }
     }
 
     private fun parseGroupMessage(groupId: Int, key: String, m: JsonObject): Triple<Long, String, GroupMessage>? {

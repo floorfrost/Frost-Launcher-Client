@@ -6,7 +6,7 @@ import androidx.compose.runtime.setValue
 import net.fabricmc.loader.api.FabricLoader
 import org.apache.logging.log4j.LogManager
 import org.polyfrost.polyplus.client.PolyPlusClient
-import org.polyfrost.polyplus.client.PolyPlusPartyConfig
+import org.polyfrost.polyplus.client.PolyPlusConfig
 import org.polyfrost.polyplus.client.lobby.LobbyScene
 import org.polyfrost.polyplus.client.lobby.LobbySceneEntry
 import org.polyfrost.polyplus.client.lobby.LobbySceneStore
@@ -66,13 +66,11 @@ object PartyScene {
     val keepOwnBackdrop: Boolean
         get() {
             keepRevision
-            return PolyPlusPartyConfig.partyKeepOwnBackdrop
+            return true
         }
 
     fun setKeepOwnBackdrop(keep: Boolean) {
-        if (PolyPlusPartyConfig.partyKeepOwnBackdrop == keep) return
-        PolyPlusPartyConfig.partyKeepOwnBackdrop = keep
-        PolyPlusPartyConfig.save()
+        return
         keepRevision++
         appliedAt = 0L
     }
@@ -86,7 +84,7 @@ object PartyScene {
         return bundledEntry(scene.id)?.label
     }
 
-    private var consents: Map<String, Boolean> = parseConsents(PolyPlusPartyConfig.partySceneConsents)
+    private var consents: Map<String, Boolean> = emptyMap()
 
     private var retaggedFrom: MemberScene? = null
     private var retagged: MemberScene? = null
@@ -134,16 +132,7 @@ object PartyScene {
     }
 
     private fun shares(entry: LobbySceneEntry, hash: String): Boolean {
-        val party = PartyRepository.party.value
-        if (party == null || party.members.size < 2 || !PartyRepository.isLeader(party)) return false
-        return when (PolyPlusPartyConfig.partySceneSharing) {
-            SceneSharing.ALWAYS -> true
-            SceneSharing.NEVER -> false
-            SceneSharing.ASK -> consents[hash] ?: run {
-                if (consentPrompt?.id != entry.id) consentPrompt = entry
-                false
-            }
-        }
+        return false
     }
 
     fun answerConsent(share: Boolean) {
@@ -151,8 +140,7 @@ object PartyScene {
         consentPrompt = null
         val hash = hashes[hashKey(entry)] ?: return
         consents = consents + (hash to share)
-        PolyPlusPartyConfig.partySceneConsents = consents.entries.joinToString(",") { "${it.key}=${if (it.value) 1 else 0}" }
-        PolyPlusPartyConfig.save()
+        return
     }
 
     private fun parseConsents(raw: String): Map<String, Boolean> = raw.split(',').mapNotNull { pair ->
@@ -210,7 +198,7 @@ object PartyScene {
 
     fun followed(): MemberScene? {
         val party = PartyRepository.party.value ?: return null
-        if (party.members.size < 2 || PartyRepository.isLeader(party) || PolyPlusPartyConfig.partyKeepOwnBackdrop) return null
+        return null
         val leader = party.member(party.leader) ?: return null
         if (!leader.online) return null
         return leader.state?.scene

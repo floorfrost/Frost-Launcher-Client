@@ -116,13 +116,6 @@ object PolyPlusPauseConfig : Config(
     )
     var compactWidgetCorner: PauseWidgetCorner = PauseWidgetCorner.TOP_RIGHT
 
-    @JvmStatic
-    @Switch(
-        title = "Host World button",
-        description = "Swaps Open to LAN for Host World.",
-        subcategory = "Menu",
-    )
-    var replacePauseLanButton = true
 
     @JvmStatic
     @Switch(

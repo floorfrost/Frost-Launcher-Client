@@ -181,17 +181,17 @@ internal class LiveSocialSource : SocialSource {
                 requests = incoming.map { SocialRequest(it.id, person(it.player), incoming = true) } +
                     outgoing.map { SocialRequest(it.id, person(it.player), incoming = false) },
                 blocked = blocked.map { person(it.player) }.sortedBy { it.name.lowercase() },
-                threads = threadsOf(shown, person, names, responded),
+                threads = threadsOf(shown.filter { it.kind != GroupKind.Party }, person, names, responded),
                 worlds = invites.filter { it.status == INVITE_PENDING || it.status == INVITE_ACCEPTED }
                     .sortedBy { it.status == INVITE_ACCEPTED }
                     .map { SocialWorld(it.id, person(it.sender), it.serverName, it.status == INVITE_ACCEPTED, it.serverAddress?.let { "Server" } ?: buildLabel(it), it.serverAddress) },
-                hosting = hostingLabel,
+                hosting = null,
                 actAs = actAs,
                 delegations = delegations.map(person),
                 specialTarget = special?.isSpecialChatTarget == true,
                 scanningReplies = scanning,
-                partyInvites = partyInvites.map { SocialPartyInvite(it, person(it.sender)) },
-                hiddenThreads = threadsOf(concealed, person, names, responded),
+                partyInvites = emptyList(),
+                hiddenThreads = threadsOf(concealed.filter { it.kind != GroupKind.Party }, person, names, responded),
                 paging = paging,
             )
         }

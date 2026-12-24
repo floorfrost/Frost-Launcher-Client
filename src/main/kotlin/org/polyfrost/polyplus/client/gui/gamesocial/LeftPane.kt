@@ -135,8 +135,6 @@ internal fun LeftPane(
             trailing = { SearchAction(list, snapshot, tab) },
         )
         Row(inset.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Inset)) {
-            PartyChip(window, snapshot, Modifier.weight(1f))
-            WorldChip(window, snapshot, Modifier.weight(1f))
         }
         Tabs(list, snapshot, tab, inset) { entry ->
             chosen = entry
@@ -149,7 +147,6 @@ internal fun LeftPane(
             tab == LeftTab.Groups -> GroupsBody(state, list, snapshot, body)
             else -> ThreadList(state, list, snapshot, body)
         }
-        VoiceStrip(window)
     }
 }
 

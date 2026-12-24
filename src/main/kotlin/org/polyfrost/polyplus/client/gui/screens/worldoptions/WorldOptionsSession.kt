@@ -282,7 +282,6 @@ internal class WorldOptionsSession(private val start: WorldOptionsSnapshot, priv
             SettingRow("world.forceMode", "Force game mode", forceHint, SettingKind.Toggle(shownForce) { force = it }, forceEnabled, wide = true),
         ).map { OptionsItem.Setting(it) }
         return listOf(
-            OptionsItem.Action("world.host", "Host world", "Host", hostHint, !state.published, onHost),
             rows[0],
             OptionsItem.Number("world.port", "Port", portHint, portText, suggestedPort.takeIf { it > 0 }?.toString() ?: "Automatic", portEnabled, portEnabled && portProblem != null, ::setPort),
             rows[1],

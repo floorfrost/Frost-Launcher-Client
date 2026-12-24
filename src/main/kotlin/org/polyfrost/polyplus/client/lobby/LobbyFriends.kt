@@ -66,8 +66,8 @@ object LobbyFriends {
 
     fun cast(): LobbyCast {
         if (!PrivacyConsent.allowsOnlineServices()) return EMPTY
-        val members = PartyRepository.party.value?.members.orEmpty()
-        val figures = PartyScene.figures().orEmpty()
+        val members = PartyRepository.party.value?.members.orEmpty().filter { false }
+        val figures = PartyScene.figures()?.filter { false }.orEmpty()
         val party = figures.map { it.player }
         val others = FriendsRepository.friends.value
             .filter { friend -> friend.online && members.none { PartyRepository.samePlayer(it.player, friend.player) } }

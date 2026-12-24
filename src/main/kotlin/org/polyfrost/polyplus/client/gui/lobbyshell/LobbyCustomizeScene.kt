@@ -74,7 +74,7 @@ private fun modeLabel(mode: SceneMode): String = when (mode) {
 @Composable
 internal fun SceneSection(lobby: LobbyShell, state: CustomizeState) {
     val party by PartyRepository.party.collectAsState()
-    val following = PartyScene.isMember(party) && !PartyScene.keepOwnBackdrop
+    val following = false
     val mode = LobbySceneStore.mode
     val pinned = LobbySceneStore.pinned
     val revision = LobbyPacks.revision

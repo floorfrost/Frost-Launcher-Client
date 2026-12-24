@@ -59,18 +59,14 @@ private val SectionGap = 12.dp
 
 @Composable
 internal fun OverviewPane(host: SocialHost, state: SocialPageState, snapshot: SocialSnapshot, invites: List<InboxItem>, onVoice: () -> Unit, modifier: Modifier) {
-    val current by PartyRepository.party.collectAsState()
-    val party = current
-    val online = snapshot.friends.filter { friend -> friend.online && party?.member(friend.id) == null }
-    if (invites.isEmpty() && party == null && online.isEmpty() && snapshot.hosting == null) {
+    val online = snapshot.friends.filter { it.online }
+    if (invites.isEmpty() && online.isEmpty()) {
         QuietOverview(state, snapshot, modifier)
         return
     }
     ScrollFade(modifier.padding(start = 24.dp, end = 24.dp, top = 24.dp), 28.dp) {
         if (invites.isNotEmpty()) InvitesSection(invites)
-        if (party != null) PartySection(host, party, onVoice)
         if (online.isNotEmpty()) FriendsSection(state, online)
-        snapshot.hosting?.let { HostingSection(it) }
         Spacer(Modifier.height(SectionGap))
     }
 }

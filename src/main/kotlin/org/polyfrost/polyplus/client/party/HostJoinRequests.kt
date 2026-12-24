@@ -9,7 +9,6 @@ import org.apache.logging.log4j.LogManager
 import org.polyfrost.oneconfig.api.event.v1.eventHandler
 import org.polyfrost.oneconfig.api.notifications.v1.Notification
 import org.polyfrost.polyplus.client.PolyPlusClient
-import org.polyfrost.polyplus.client.PolyPlusPartyConfig
 import org.polyfrost.polyplus.client.network.http.PartyApi
 import org.polyfrost.polyplus.client.network.websocket.ClientboundPacket
 import org.polyfrost.polyplus.client.social.PlayerNamesRepository
@@ -44,11 +43,7 @@ object HostJoinRequests {
 
     private fun onRequested(packet: ClientboundPacket.HostedJoinRequested) {
         PlayerNamesRepository.resolve(listOf(packet.player))
-        when (PolyPlusPartyConfig.partyHostJoin) {
-            HostJoinPolicy.ALWAYS -> send(packet.requestId, true)
-            HostJoinPolicy.NEVER -> send(packet.requestId, false)
-            HostJoinPolicy.ASK -> ask(packet)
-        }
+        send(packet.requestId, false)
     }
 
     private fun ask(packet: ClientboundPacket.HostedJoinRequested) {

@@ -125,23 +125,14 @@ internal fun BoxScope.QuickDockScreen(screen: OneClientPauseScreen, narrow: Bool
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(if (narrow) 2.dp else 4.dp),
         ) {
-            val current = party
-            if (current != null || screen.online) {
+            if (false) {
                 Row(Modifier.padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    if (current != null) {
-                        PlayerFace(playerId = ClientPlatform.localPlayerUuid(), size = 30.dp, modifier = Modifier, shape = headShape(30.dp))
-                        VoiceButtons(current)
-                    }
-                    if (screen.online) {
-                        InviteButton(current)
-                        PartyInviteCards(PauseHost)
-                    }
                 }
                 DockRule()
             }
             DockResume(screen, place.title, narrow)
             DockRule()
-            if (screen.online) DockItem(asset("message-chat-circle"), "Social", badge = socialDotLabel(groups.any { it.unread }, invites.isNotEmpty()), onClick = screen::openSocial)
+            if (screen.online) DockItem(asset("message-chat-circle"), "Social", badge = socialDotLabel(groups.any { it.unread }, false), onClick = screen::openSocial)
             DockItem(asset("diamond-01"), "Wardrobe", onClick = screen::openWardrobe)
             DockItem("settings", "Mods", onClick = screen::openMods)
             screen.capture.entry(PauseSlot.OPTIONS)?.let { DockItem(it.glyph, "Options", enabled = it.enabled, onClick = it.press) }

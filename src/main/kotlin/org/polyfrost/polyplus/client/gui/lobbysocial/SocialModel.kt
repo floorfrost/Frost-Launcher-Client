@@ -86,7 +86,7 @@ internal data class SocialSnapshot(
         if (lists.any { it in paging.more }) "$count+" else count.toString()
 
     val waiting: Int
-        get() = requests.count { it.incoming } + worlds.count { !it.accepted } + partyInvites.size
+        get() = requests.count { it.incoming }
 
     fun find(id: String?): SocialPerson? = friends.firstOrNull { it.id == id }
 

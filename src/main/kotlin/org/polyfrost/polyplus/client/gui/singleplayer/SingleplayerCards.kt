@@ -137,7 +137,6 @@ private fun WorldCardText(world: SingleplayerWorld, titleSize: Int = 16) {
 
 private fun worldMenuItems(state: SingleplayerState, world: SingleplayerWorld, onHost: (String) -> Unit): List<MenuAction> = listOfNotNull(
     MenuAction(world.primaryLabel, icon = SOCIAL_ASSETS + "log-in-04.svg", enabled = world.canPlay, onClick = { state.flows.play(world) }),
-    MenuAction("Host", icon = SOCIAL_ASSETS + "log-in-04.svg", enabled = world.canPlay, onClick = { onHost(world.id) }).takeIf { hostWorldAllowed() },
     MenuAction("Edit", icon = SOCIAL_ASSETS + "edit-02.svg", enabled = world.canEdit, onClick = { state.flows.edit(world) }),
     MenuAction("Backup", icon = LobbyIcons.COPY, enabled = world.canBackup, onClick = { state.flows.backup(world) }),
     MenuAction("Recreate", icon = LobbyIcons.REFRESH, enabled = world.canRecreate, onClick = { state.flows.recreate(world) }),
@@ -206,7 +205,6 @@ internal fun WorldDetailsPanel(state: SingleplayerState, onHost: (String) -> Uni
         world.status?.let { Text(it, color = world.statusTone.color, style = PolyTheme.current.typography.small, maxLines = 4, overflow = TextOverflow.Ellipsis) }
         Spacer(Modifier.weight(1f))
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (hostWorldAllowed()) ActionButton("Host", SOCIAL_ASSETS + "log-in-04.svg", world.canPlay, null, Modifier.fillMaxWidth()) { onHost(world.id) }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 ActionButton("Edit", SOCIAL_ASSETS + "edit-02.svg", world.canEdit, fixingTooltip(world, "edit"), Modifier.weight(1f)) { state.flows.edit(world) }
                 ActionButton("Backup", LobbyIcons.COPY, world.canBackup, fixingTooltip(world, "edit"), Modifier.weight(1f)) { state.flows.backup(world) }

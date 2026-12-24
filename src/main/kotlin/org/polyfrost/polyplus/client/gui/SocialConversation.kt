@@ -269,11 +269,6 @@ private fun DayLabel(sentAt: String) {
 
 @Composable
 private fun MessageRow(message: GroupMessage, outgoing: Boolean, incomingInvites: List<SessionInvite>, showSender: Boolean) {
-    val invite = message.sessionInvite
-    if (invite != null) {
-        InviteMessageCard(message, invite, outgoing, incomingInvites)
-        return
-    }
     val pending = GroupsRepository.isPending(message.id)
     val pendingAlpha = PolyTheme.current.disabledAlpha
     Row(
@@ -307,12 +302,6 @@ private fun MessageBubble(
     showSenderGutter: Boolean = false,
     showSender: Boolean = true,
 ) {
-    val invite = message.sessionInvite
-    if (invite != null) {
-        InviteMessageCard(message, invite, outgoing, incomingInvites)
-        return
-    }
-
     val pending = GroupsRepository.isPending(message.id)
     val pendingAlpha = PolyTheme.current.disabledAlpha
     Row(

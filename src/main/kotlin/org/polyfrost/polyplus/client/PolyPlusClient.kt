@@ -186,10 +186,8 @@ object PolyPlusClient {
         step("crash log upload") { SCOPE.launch(Dispatchers.IO) { PolyPlusCrashLogUploader.uploadPending() } }
         step("pause screen config preload") { PolyPlusPauseConfig.preload() }
         step("lobby config preload") { PolyPlusLobbyConfig.preload() }
-        step("party config preload") { PolyPlusPartyConfig.preload() }
         step("config preload") { PolyPlusConfig.preload() }
         step("server integration") { ServerIntegration.initialize() }
-        step("socials keybind migration") { PolyPlusConfig.migrateSocialsKeybind() }
         step("window title") { OneClientWindowTitle.refresh() }
         step("main menu config preload") { PolyPlusMainMenuConfig.preload() }
         step("screens config preload") { PolyPlusScreensConfig.preload() }
@@ -245,9 +243,7 @@ object PolyPlusClient {
         // step("early init GlobalChatRepository") { GlobalChatRepository.earlyInitialize() }
         step("early init SessionsRepository") { SessionsRepository.earlyInitialize() }
         step("early init P2PSessionManager") { P2PSessionManager.earlyInitialize() }
-        step("parties") { Parties.initialize() }
         step("wheel replay") { WheelOverlay.registerReplay() }
-        step("ping replay") { PingReplay.register() }
         step("cape refresh") { CapeResolver.register() }
 
         //? if >= 1.21.1 || = 1.8.9
@@ -265,7 +261,6 @@ object PolyPlusClient {
 
         step("cosmetics prefetch") { refreshCosmetics() }
         step("commands") { PolyPlusCommands.register() }
-        step("host world") { HostWorldManager.registerLanPublishHook() }
         //? if >= 1.21.11
         step("panorama") { CustomPanorama.initialize() }
     }

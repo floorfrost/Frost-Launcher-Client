@@ -106,6 +106,27 @@ class FrostClientTest {
     }
 
     @Test
+    fun `frost messages auto-expire after 24 hours`() {
+        val now = 1_800_000_000_000L
+        val ttl = FrostSocialService.MESSAGE_TTL_MS
+        val raw = """
+            {
+              "m_exact_24h": { "sender": "uid_a", "content": "old exact", "sentAt": ${now - ttl} },
+              "m_older": { "sender": "uid_a", "content": "very old", "sentAt": ${now - ttl - 60_000L} },
+              "m_fresh": { "sender": "uid_b", "content": "recent", "sentAt": ${now - ttl + 1_000L} },
+              "m_just_now": { "sender": "uid_b", "content": "new", "sentAt": ${now - 5_000L} }
+            }
+        """.trimIndent()
+        val obj = FrostFirebaseConfig.JSON.decodeFromString(JsonObject.serializer(), raw)
+
+        val expired = FrostSocialService.expiredMessageKeys(obj, nowMs = now)
+        assertEquals(setOf("m_exact_24h", "m_older"), expired.toSet())
+
+        val active = FrostSocialService.parseMessagesObject(42, obj, nowMs = now)
+        assertEquals(listOf("recent", "new"), active.map { it.content })
+    }
+
+    @Test
     fun `togetherRooms parses server invites, eos p2p invites, and filters declined or closed`() {
         val raw = """
             {

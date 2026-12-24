@@ -135,7 +135,6 @@ private fun HomePage(lobby: LobbyShell, state: CustomizeState) {
         AmbienceSection(state)
         TimeSection(state)
         EffectsSection()
-        if (PartyScene.isMember(party)) PartySection()
         PanelSection(null) {
             DrillRow("package-01", "Widgets", null, { state.open(CustomizePage.Widgets) })
         }

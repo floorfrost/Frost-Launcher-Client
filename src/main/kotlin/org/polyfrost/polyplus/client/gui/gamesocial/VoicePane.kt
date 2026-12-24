@@ -176,7 +176,7 @@ internal fun VoiceOptions(voice: PartyVoice.Ui, control: Dp?, talking: @Composab
                     LevelMeter(if (automatic && rnnoise) null else sensitivity / 100f)
                 }
             }
-            if (inputMode == VoiceInputMode.PUSH_TO_MUTE && !PolyPlusConfig.voicePushToMuteKeybind.isBound) {
+            if (false) {
                 VoiceHint("Set a Push to Mute key in PolyPlus keybinds.")
             }
         }

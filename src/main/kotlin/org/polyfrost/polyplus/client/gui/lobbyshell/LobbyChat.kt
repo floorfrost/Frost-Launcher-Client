@@ -74,24 +74,11 @@ private val DockCloseSize = 28.dp
 
 @Composable
 internal fun PlayerBar(lobby: LobbyShell, modifier: Modifier, fill: Boolean = false) {
-    val party by PartyRepository.party.collectAsState()
     Row(
         modifier.height(LobbyLayout.BarHeight).panel().padding(start = (LobbyLayout.BarHeight - BarHeadSize) / 2, end = BarPadding),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        PartyBarLayout(
-            Modifier.weight(1f, fill = fill),
-            BarGap,
-            partyRosterMinWidth(party),
-            roster = {
-                BoxWithConstraints {
-                    val current = party
-                    if (current != null) PartyRoster(lobby, current, maxWidth) else SoloRoster()
-                }
-            },
-            controls = { PartyControls(party) },
-        )
-        PartyInviteCards(lobby)
+        SoloRoster()
     }
 }
 
@@ -119,7 +106,7 @@ private fun BarEntry(name: String, focusName: String, detail: String, head: @Com
 internal fun ChatPanel(open: Boolean, width: Dp, fill: Boolean) {
     var draft by remember { mutableStateOf("") }
     val party by PartyRepository.party.collectAsState()
-    val partyChat = party?.chatGroupId?.let { rememberPartyConversation(it) }
+    val partyChat = party?.chatGroupId?.let { rememberPartyConversation(it) }?.takeIf { false }
     val active = SocialChatLink.active ?: partyChat
     val conversation = active.takeIf { open }
     LaunchedEffect(active?.id) { draft = "" }

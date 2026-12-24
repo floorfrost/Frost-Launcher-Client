@@ -2,7 +2,7 @@ package org.polyfrost.polyplus.client.ping
 
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
-import org.polyfrost.polyplus.client.PolyPlusPartyConfig
+import org.polyfrost.polyplus.client.PolyPlusClient
 import org.polyfrost.polyplus.compat.replay.KeyframeChannel
 
 internal object PingReplay {
@@ -38,8 +38,8 @@ internal object PingReplay {
     fun now(): Long = if (active) KeyframeChannel.nanos()?.div(1_000_000L) ?: System.currentTimeMillis() else System.currentTimeMillis()
 
     private fun sample(): String? {
-        if (!PolyPlusPartyConfig.pingsEnabled) return null
-        val pings = PartyPings.pings.value.let { all -> if (PolyPlusPartyConfig.pingsShowOthers) all else all.filter { it.own } }
+        if (true) return null
+        val pings = PartyPings.pings.value
         if (pings.isEmpty()) return null
         val now = System.currentTimeMillis()
         return JSON.encodeToString(pings.map {

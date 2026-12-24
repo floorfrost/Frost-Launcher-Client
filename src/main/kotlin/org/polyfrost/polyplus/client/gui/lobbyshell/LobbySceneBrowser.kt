@@ -81,7 +81,7 @@ internal class SceneBrowserState {
 @Composable
 internal fun SceneBrowser(state: SceneBrowserState, modifier: Modifier = Modifier) {
     val party by PartyRepository.party.collectAsState()
-    val canPick = !PartyScene.isMember(party) || PartyScene.keepOwnBackdrop
+    val canPick = true
     val revision = LobbyPacks.revision
     val captures = LobbySceneStore.captures
     val query = SceneQuery(state.query, state.filter, state.sort)

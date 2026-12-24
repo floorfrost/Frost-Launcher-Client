@@ -25,19 +25,7 @@ public class MixinWorldOptionsScreen {
     //? if >= 26.3 {
     @WrapMethod(method = "multiplayerOptions")
     private void polyplus$replaceMultiplayerOptions(LinearLayout content, IntegratedServer server, Operation<Void> original) {
-        // once published, vanilla's section is the only way to change the port, guest access, or stop hosting
-        if (!PolyPlusPauseConfig.getReplacePauseLanButton() || server.isPublished()) {
-            original.call(content, server);
-            return;
-        }
-        content.addChild(
-            Button.builder(
-                    Component.translatable("polyplus.hostWorld"),
-                    button -> SocialOverlay.INSTANCE.openHostCurrentWorld(ClientPlatform.INSTANCE.currentScreen())
-                )
-                .width(308)
-                .build()
-        );
+        original.call(content, server);
     }
     //?}
 }

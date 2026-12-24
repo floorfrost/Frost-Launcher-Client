@@ -162,7 +162,6 @@ internal fun BoxScope.InGameServersPage(lobby: LobbyShell, onBack: () -> Unit) {
             onDismiss = { lobby.editing = null },
         )
     }
-    PlayTogetherHooks(lobby)
 }
 
 @Composable

@@ -51,21 +51,13 @@ public class MixinPauseScreen {
     )
     private Component polyplus$hostWorldLabel(Component original) {
         // on a server this button is vanilla's disabled LAN entry; the host flow only ever opens the local world
-        return Minecraft.getInstance().hasSingleplayerServer()
-            && PolyPlusPauseConfig.getReplacePauseLanButton()
-            && PrivacyConsent.allowsOnlineServices()
-            ? Component.translatable("polyplus.hostWorld")
-            : original;
+        return original;
     }
     *///?} elif = 1.8.9 {
     /*@Inject(method = "init", at = @At("TAIL"))
     private void polyplus$hostWorldLabel(CallbackInfo ci) {
         // on a server this button is vanilla's disabled LAN entry; the host flow only ever opens the local world
-        if (Minecraft.getInstance().getServer() == null) return;
-        if (!PolyPlusPauseConfig.getReplacePauseLanButton() || !PrivacyConsent.allowsOnlineServices()) return;
-        for (ButtonWidget button : ((ScreenAccessor) this).polyplus$buttons()) {
-            if (button.id == 7) button.message = I18n.translate("polyplus.hostWorld");
-        }
+        return;
     }
 
     @Inject(method = "init", at = @At("TAIL"))

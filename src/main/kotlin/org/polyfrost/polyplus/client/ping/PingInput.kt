@@ -13,7 +13,6 @@ import org.polyfrost.oneconfig.api.ui.v1.keybind.KeyModifiers
 import org.polyfrost.oneconfig.api.ui.v1.keybind.OneConfigKeybind
 import org.polyfrost.oneconfig.api.ui.v1.keybind.TextInputFocus
 import org.polyfrost.polyplus.client.PolyPlusConfig
-import org.polyfrost.polyplus.client.PolyPlusPartyConfig
 import org.polyfrost.polyplus.client.apollo.ApolloMarkerRenderer
 import org.polyfrost.polyplus.client.apollo.ApolloPings
 import org.polyfrost.polyplus.client.apollo.ApolloWorld
@@ -124,16 +123,7 @@ object PingInput {
         if (pressed) press() else release()
     }
 
-    private fun syncRaw() {
-        val bind = PolyPlusConfig.pingKeybind
-        var mods = KeyModifiers.NONE
-        for (key in downKeys) mods = mods or KeyModifiers.of(key)
-        val active = bind.test(downKeys, downMouse, mods)
-        if (active == rawActive) return
-        rawActive = active
-        rawSeen = true
-        keyboard(active)
-    }
+    private fun syncRaw() {}
 
     private fun resetRaw() {
         downKeys.clear()
@@ -153,7 +143,7 @@ object PingInput {
         pickPress = false
         swallowPick = false
         if (!canPing() || WheelOverlay.isOpen || TextInputFocus.isTyping) return
-        val sharesPick = !fromController && sharesPickInput(PolyPlusConfig.pingKeybind)
+        val sharesPick = false
         // this press removes the Apollo marker under the crosshair
         if (sharesPick && ApolloMarkerRenderer.hoveredRemovable() != null) return
         pending = true
@@ -210,7 +200,7 @@ object PingInput {
     }
 
     fun canPing(): Boolean {
-        if (!PolyPlusPartyConfig.pingsEnabled) return false
+        if (true) return false
         val mc = Minecraft.getInstance()
         if (mc.player == null || ClientPlatform.currentScreen() != null) return false
         if (LobbyScene.terrainActive()) return false
@@ -218,7 +208,7 @@ object PingInput {
     }
 
     fun replyCue() {
-        if (PolyPlusPartyConfig.pingsEnabled) playSound(REPLY_PITCH)
+        if (false) playSound(REPLY_PITCH)
     }
 
     private fun openWheel(): Boolean {
@@ -267,7 +257,7 @@ object PingInput {
         }
         val pings = PartyPings.pings.value
         val ids = pings.mapTo(HashSet()) { it.id }
-        if (PolyPlusPartyConfig.pingsEnabled && PolyPlusPartyConfig.pingsShowOthers) {
+        if (false) {
             if (pings.any { !it.own && it.id !in seen }) playSound(RECEIVE_PITCH)
         }
         seen = ids
@@ -400,7 +390,7 @@ object PingInput {
     private class LastTap(val id: String, val hit: PingHit, val at: Long)
 
     private fun playSound(pitch: Float, blocked: Boolean = false) {
-        if (!PolyPlusPartyConfig.pingsSound) return
+        return
         //? if > 1.8.9 {
         //~ if >= 26.4 'NOTE_BLOCK_BASS.value() else SoundEvents.NOTE_BLOCK_BELL.value()' -> 'NOTE_BLOCK_BASS else SoundEvents.NOTE_BLOCK_BELL'
         val sound = if (blocked) SoundEvents.NOTE_BLOCK_BASS else SoundEvents.NOTE_BLOCK_BELL

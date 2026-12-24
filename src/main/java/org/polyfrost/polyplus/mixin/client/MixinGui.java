@@ -51,17 +51,17 @@ public class MixinGui {
     private void polyplus$replaceScreen(Screen screen, Operation<Void> original) {
         // on 26.3+ the LAN controls live inside World Options, so MixinWorldOptionsScreen handles them instead
         //? if = 26.2 {
-        /*if (PolyPlusPauseConfig.getReplacePauseLanButton() && PrivacyConsent.allowsOnlineServices() && screen instanceof MultiplayerOptionsScreen) {
+        /*if (false && screen instanceof MultiplayerOptionsScreen) {
             SocialOverlay.INSTANCE.openHostCurrentWorld(ClientPlatform.INSTANCE.currentScreen());
             return;
         }
         *///?} elif < 26.2 && > 1.8.9 {
-        /*if (PolyPlusPauseConfig.getReplacePauseLanButton() && PrivacyConsent.allowsOnlineServices() && screen instanceof ShareToLanScreen) {
+        /*if (false && screen instanceof ShareToLanScreen) {
             SocialOverlay.INSTANCE.openHostCurrentWorld(ClientPlatform.INSTANCE.currentScreen());
             return;
         }
         *///?} elif = 1.8.9 {
-        /*if (PolyPlusPauseConfig.getReplacePauseLanButton() && PrivacyConsent.allowsOnlineServices() && screen instanceof OpenToLanScreen) {
+        /*if (false && screen instanceof OpenToLanScreen) {
             SocialOverlay.INSTANCE.openHostCurrentWorld(ClientPlatform.INSTANCE.currentScreen());
             return;
         }

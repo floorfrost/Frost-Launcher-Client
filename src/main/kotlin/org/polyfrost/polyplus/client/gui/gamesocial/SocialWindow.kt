@@ -52,7 +52,7 @@ import org.polyfrost.design.ui.components.TooltipPlacement
 import org.polyfrost.design.ui.theme.PolyTheme
 import org.polyfrost.design.ui.components.ControlStyle
 import org.polyfrost.design.ui.components.Divider
-import org.polyfrost.polyplus.client.PolyPlusPartyConfig
+import org.polyfrost.polyplus.client.PolyPlusConfig
 import org.polyfrost.polyplus.client.gui.HostFlowState
 import org.polyfrost.polyplus.client.gui.LocalComposerFocus
 import org.polyfrost.polyplus.client.gui.SocialToastHost
@@ -199,9 +199,6 @@ internal class SocialWindowState(val screen: Screen, openWorld: Boolean) {
     }
 
     private fun openVoiceView() {
-        if (view == WindowView.Voice) return
-        behindVoice = view
-        view = WindowView.Voice
     }
 
     fun closeVoice() {
@@ -293,7 +290,7 @@ internal fun SocialWindow(window: SocialWindowState, visible: Boolean, onClose: 
         }
     }
     LaunchedEffect(Unit) {
-        PartyRepository.refresh()
+        PartyRepository.refresh().takeIf { false }
         ChatIdentity.refreshDelegations()
     }
     LaunchedEffect(window) {
@@ -314,7 +311,7 @@ internal fun SocialWindow(window: SocialWindowState, visible: Boolean, onClose: 
         val heightPx = if (measured.height > 0) measured.height.toFloat() else maxHeight.value * outer.density
         if (!usableSize(widthPx, heightPx)) return@BoxWithConstraints
         val fit = minOf(widthPx / DESIGN_WIDTH, heightPx / DESIGN_HEIGHT, LocalMaxDensity.current)
-        val factor = PolyPlusPartyConfig.socialMenuSize.factor
+        val factor = PolyPlusConfig.socialMenuSize.factor
         val scale = max(fit * factor, MIN_SCALE * factor)
         val density = remember(scale, outer.fontScale) { Density(usableScale(scale), usableScale(outer.fontScale)) }
         val layout = remember(widthPx, heightPx, scale) { SocialWindowLayout((widthPx / scale).dp, (heightPx / scale).dp) }
@@ -341,7 +338,6 @@ internal fun SocialWindow(window: SocialWindowState, visible: Boolean, onClose: 
                     }
                     Box(Modifier.offset(layout.x, layout.y).size(layout.width, layout.height)) { SocialToastHost(alignment = Alignment.TopEnd, inPlace = true) }
                     SocialDialogHost(state)
-                    PlayTogetherHooks(WindowHost)
                     LeaderJoinEffect(WindowHost)
                 }
             }
@@ -416,7 +412,7 @@ private fun TwoPanes(
 ) {
     val detail = state.detail(snapshot)
     val opened = detail != null || window.blockedOpen || window.view != null
-    val invites = inviteItems(snapshot, state.source) + partyMoveItems()
+    val invites = emptyList<org.polyfrost.polyplus.client.gui.lobbysocial.InboxItem>()
     Row(Modifier.windowFrame(layout)) {
         if (!layout.singlePane || !opened) {
             LeftPane(window, state, snapshot, invites, reconnecting, onClose, Modifier.width(layout.left).fillMaxHeight())
@@ -484,10 +480,7 @@ private fun memberLine(thread: SocialThread): String? {
 private fun RowScope.HeaderAction(window: SocialWindowState, state: SocialPageState, snapshot: SocialSnapshot, thread: SocialThread, group: GroupSummary) {
     val person = thread.people.singleOrNull().takeIf { !thread.group }
     when {
-        person != null && snapshot.hosting != null -> WorldAction(state, snapshot, person, filled = true)
-        snapshot.hosting == null && SocialHosting.singleplayer -> StartHostingButton(window, group)
-        person != null && person.online -> PartyInvitePrompt(person.id, filled = true)
-        snapshot.hosting != null -> InviteGroupButton(group)
+        else -> Unit
     }
 }
 

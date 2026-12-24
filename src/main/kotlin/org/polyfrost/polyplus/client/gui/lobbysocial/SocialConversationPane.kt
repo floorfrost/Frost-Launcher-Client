@@ -81,7 +81,7 @@ internal fun ColumnScope.ConversationBody(
     val inline = messages.mapNotNull { it.sessionInvite?.id }.toSet()
     val banners = invites.filter { it.sender in group.members && it.id !in inline && it.status == INVITE_PENDING }
     val cooldown = cooldownReason(thread.id)
-    if (LocalSocialLook.current.inviteBanner) banners.forEach { WorldInviteBanner(it) }
+    if (false && LocalSocialLook.current.inviteBanner) banners.forEach { WorldInviteBanner(it) }
     MessageTimeline(Modifier.weight(1f), messages, ChatIdentity.selfId(), thread.id, invites, thread.group)
     key(thread.id) {
         MessageComposer(placeholder, offlineReason ?: cooldown, conversation::send)
@@ -127,7 +127,6 @@ internal fun groupMenuItems(
     val convertible = group.special && specialTarget
     return listOfNotNull(
         MenuAction("Invite Friends", { state.dialog = SocialDialog.InviteToGroup(group.id) }, icon = SOCIAL_ASSETS + "user-plus-01.svg"),
-        MenuAction("Invite Group to Session", { SocialHosting.inviteGroup(group, self) }, icon = SOCIAL_ASSETS + "log-in-04.svg"),
         MenuAction("Convert to Normal Chat", { GroupsRepository.claimSpecialChatGroup(group.id) }, icon = SOCIAL_ASSETS + "check.svg").takeIf { convertible },
         MenuAction("Leave Group", {
             Confirm.ask(

@@ -5,7 +5,6 @@ import net.minecraft.client.Minecraft
 /*import org.polyfrost.polyplus.client.lobby.currentServer
 import org.polyfrost.polyplus.client.lobby.level
 *///?}
-import org.polyfrost.polyplus.client.PolyPlusPartyConfig
 import org.polyfrost.polyplus.client.lobby.LobbyScene
 import org.polyfrost.polyplus.client.network.http.responses.LocationKind
 import org.polyfrost.polyplus.client.network.http.responses.MemberLocation
@@ -104,7 +103,7 @@ object PartyPresence {
             val joined = P2PSessionManager.joinedSessionId ?: return shared(LocationKind.HostedWorld)
             return hosted(joined)
         }
-        val display = address.take(MAX_DISPLAY).takeIf { PolyPlusPartyConfig.partyShareServer }
+        val display: String? = null
         return shared(LocationKind.Server, cachedServerKey(address), display)
     }
 

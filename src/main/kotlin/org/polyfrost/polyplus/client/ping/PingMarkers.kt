@@ -6,7 +6,6 @@ import net.minecraft.client.Minecraft
 import net.minecraft.world.entity.Entity
 import org.polyfrost.design.ui.ExperimentalDesignUiApi
 import org.polyfrost.design.ui.a11y.Motion
-import org.polyfrost.polyplus.client.PolyPlusPartyConfig
 import org.polyfrost.polyplus.client.party.PartyRepository
 import org.polyfrost.polyplus.client.social.PlayerNamesRepository
 import kotlin.math.abs
@@ -148,11 +147,7 @@ object PingMarkers {
         return visiblePings().firstOrNull { it.id == id }
     }
 
-    internal fun visiblePings(): List<Ping> {
-        if (!PolyPlusPartyConfig.pingsEnabled) return emptyList()
-        val all = if (PingReplay.active) PingReplay.pings() else PartyPings.pings.value
-        return if (PolyPlusPartyConfig.pingsShowOthers) all else all.filter { it.own }
-    }
+    internal fun visiblePings(): List<Ping> = emptyList()
 
     internal fun screenPosition(ping: Ping, partialTicks: Float): ScreenPoint? {
         val pos = position(ping, trackedEntities(listOf(ping), partialTicks), partialTicks)
@@ -192,7 +187,7 @@ object PingMarkers {
     private fun pickHovered(frames: List<Frame>): Frame? {
         val centerX = PingProjection.guiWidth() / 2f
         val centerY = PingProjection.guiHeight() / 2f
-        val userScale = PolyPlusPartyConfig.pingMarkerScale / 100f
+        val userScale = 1f
         val current = hoveredId?.let { id -> frames.firstOrNull { it.ping.id == id } }
         if (current != null && hoverDistance(current, centerX, centerY) <= HOVER_EXIT * userScale) return current
         val nearest = frames.minByOrNull { hoverDistance(it, centerX, centerY) } ?: return null
@@ -442,7 +437,7 @@ object PingMarkers {
             headings.remove(ping.id)
             return
         }
-        val userScale = PolyPlusPartyConfig.pingMarkerScale / 100f
+        val userScale = 1f
         val falloff = (NEAR_SCALE - (distance / SCALE_FALLOFF).toFloat()).coerceIn(FAR_SCALE, NEAR_SCALE)
         val scale = falloff * userScale
         val ring = withAlpha(ping.kind.color, alpha)

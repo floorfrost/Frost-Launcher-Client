@@ -401,6 +401,7 @@ internal fun InviteButton(party: Party?) {
 
 @Composable
 internal fun SceneTagInvite(player: String) {
+    return
     val party by PartyRepository.party.collectAsState()
     val outgoing by PartyRepository.outgoingInvites.collectAsState()
     val current = party

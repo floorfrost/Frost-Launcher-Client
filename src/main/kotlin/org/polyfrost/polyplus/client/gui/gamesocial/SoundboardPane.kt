@@ -158,7 +158,7 @@ internal fun ColumnScope.SoundboardSettings(control: Dp?) {
                 }
             }
         }
-        if (!PolyPlusConfig.soundboardWheelKeybind.isBound) {
+        if (false) {
             VoiceHint("Set a Soundboard key in PolyPlus keybinds to play sounds from a wheel while you play. Starred sounds come first.")
         }
     }

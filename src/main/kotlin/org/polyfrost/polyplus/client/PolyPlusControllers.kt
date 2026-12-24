@@ -32,17 +32,10 @@ object PolyPlusControllers {
     fun initialize() {
         tap("open_socials", "openSocials") { SocialOverlay.toggle() }
         tap("open_wardrobe", "openWardrobe") { PolyPlusOneConfigIntegration.openCosmeticsFromKeybind() }
-        tap("toggle_mute", "toggleMute") { PartyVoice.onToggleMuteKey() }
-        tap("toggle_deafen", "toggleDeafen") { PartyVoice.onToggleDeafenKey() }
-        tap("join_leave_voice", "joinLeaveVoice") { PartyVoice.onJoinLeaveKey() }
-        emoteWheel = hold("emote_wheel", "emoteWheel") { EmoteWheelKeybind.onControllerState(it) }
-        register("emote_wheel_next", "emoteWheelNext", radial = false, ControllerButton.B).onPress { WheelOverlay.page(1) }
-        hold("ping", "ping") { PingInput.onControllerState(it) }
-        hold("push_to_talk", "pushToTalk") { PartyVoice.onControllerPushToTalk(it) }
         eventHandler<TickEvent.End> { for (entry in held) entry.poll() }
     }
 
-    fun canBindEmoteWheel(): Boolean = emoteWheel?.isRebindable == true
+    fun canBindEmoteWheel(): Boolean = false
 
     private fun register(id: String, name: String, radial: Boolean, button: ControllerButton = ControllerButton.NONE): ControllerAction =
         Controllers.register("polyplus:$id", "polyplus.controller.$name", button, category = CATEGORY, radial = radial)

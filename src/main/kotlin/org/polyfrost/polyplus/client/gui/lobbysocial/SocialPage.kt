@@ -99,7 +99,7 @@ internal fun BlockedMessage(availability: SocialAvailability, source: SocialSour
             SocialAvailability.Declined -> ConsentStep("Friends, messages and hosted worlds need online services.", Modifier.width(ConsentWidth), onBack) { }
             SocialAvailability.SignedOut -> FrostAccountSignInCard(
                 title = "Frost Social",
-                subtitle = "Sign in with your Frost Launcher account to view friends, chat, and invites.",
+                subtitle = "Sign in with your Frost Launcher account to view friends and chat.",
                 onBack = onBack,
             )
             else -> EmptyState("Connecting", Modifier.width(ConsentWidth).socialSurface(), state = LoadState.Loading)

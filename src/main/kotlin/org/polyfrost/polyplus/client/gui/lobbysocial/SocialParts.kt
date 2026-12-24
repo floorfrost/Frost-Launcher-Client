@@ -207,7 +207,7 @@ internal class InboxItem(
 }
 
 internal fun inboxItems(snapshot: SocialSnapshot, source: SocialSource): List<InboxItem> =
-    inviteItems(snapshot, source) + requestItems(snapshot, source)
+    requestItems(snapshot, source)
 
 internal fun inviteItems(snapshot: SocialSnapshot, source: SocialSource): List<InboxItem> {
     val parties = snapshot.partyInvites.map { party ->
@@ -364,10 +364,7 @@ internal fun friendshipMenuItem(state: SocialPageState, snapshot: SocialSnapshot
 
 internal fun personMenuItems(state: SocialPageState, snapshot: SocialSnapshot, person: SocialPerson): List<MenuAction> = when {
     snapshot.isBlocked(person.id) -> blockedMenuItems(state, person)
-    snapshot.isFriend(person.id) -> listOfNotNull(
-        partyInviteItem(person.id).takeIf { person.online },
-        worldInviteItem(state, person),
-    ) + friendMenuItems(state, person)
+    snapshot.isFriend(person.id) -> friendMenuItems(state, person)
     else -> listOf(friendshipMenuItem(state, snapshot, person), blockMenuItem(state.source, person))
 }
 
@@ -394,8 +391,6 @@ internal fun worldInviteItem(
 
 internal fun friendRowItems(state: SocialPageState, person: SocialPerson): List<MenuAction> = listOfNotNull(
     MenuAction("Message", { state.source.message(person) }, icon = SOCIAL_ASSETS + "message-chat-circle.svg"),
-    partyInviteItem(person.id).takeIf { person.online },
-    worldInviteItem(state, person),
 ) + friendMenuItems(state, person)
 
 @Composable
@@ -438,8 +433,6 @@ internal fun FriendDetailPanel(state: SocialPageState, snapshot: SocialSnapshot,
             enabled = true,
             size = ControlSize.Large,
         )
-        WorldAction(state, snapshot, person, Modifier.fillMaxWidth())
-        if (person.online) PartyInvitePrompt(person.id, Modifier.fillMaxWidth())
         if (groups.isNotEmpty()) SectionHeader("Shared groups")
         ScrollFade(Modifier.weight(1f).fillMaxWidth(), 6.dp) {
             Column(Modifier.padding(horizontal = 2.dp, vertical = 2.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {

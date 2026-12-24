@@ -112,6 +112,7 @@ object GroupsRepository {
     }
 
     private fun handleGroupSyncDeltas(items: List<GroupSummary>, ticket: Long) {
+        pruneExpiredLocalMessages()
         val selfId = ChatIdentity.selfId()
         val notifyReady = initialSyncCompleted
         for (group in items) {
@@ -206,11 +207,16 @@ object GroupsRepository {
     fun loadMessages(groupId: Int, before: Long? = null, limit: Long? = null) = PolyPlusClient.SCOPE.launch {
         FrostSocialService.loadMessages(groupId)
             .onSuccess { page ->
+                val nowMs = System.currentTimeMillis()
+                val activePage = page.filterNot { isExpiredTimestamp(it.sentAt, nowMs) }
                 val flow = messagesByGroup.getOrPut(groupId) { MutableStateFlow(emptyList()) }
                 flow.value = if (before == null) {
-                    page
+                    activePage
                 } else {
-                    (page + flow.value).distinctBy { it.id }.sortedBy { runCatching { Instant.parse(it.sentAt).toEpochMilli() }.getOrDefault(0L) }
+                    (activePage + flow.value)
+                        .filterNot { !isPending(it.id) && isExpiredTimestamp(it.sentAt, nowMs) }
+                        .distinctBy { it.id }
+                        .sortedBy { runCatching { Instant.parse(it.sentAt).toEpochMilli() }.getOrDefault(0L) }
                 }
             }
             .onFailure { LOGGER.error("Failed to load messages for group $groupId", it) }
@@ -370,6 +376,35 @@ object GroupsRepository {
     private fun removeMessage(groupId: Int, messageId: Long) {
         messagesByGroup[groupId]?.let { flow ->
             flow.value = flow.value.filterNot { it.id == messageId }
+        }
+    }
+
+    private fun isExpiredTimestamp(sentAtIso: String, nowMs: Long = System.currentTimeMillis()): Boolean {
+        val sentAtMs = runCatching { Instant.parse(sentAtIso).toEpochMilli() }.getOrDefault(0L)
+        return FrostSocialService.isMessageExpired(sentAtMs, nowMs)
+    }
+
+    private fun pruneExpiredLocalMessages(nowMs: Long = System.currentTimeMillis()) {
+        for (flow in messagesByGroup.values) {
+            val current = flow.value
+            if (current.isEmpty()) continue
+            val filtered = current.filterNot { !isPending(it.id) && isExpiredTimestamp(it.sentAt, nowMs) }
+            if (filtered.size != current.size) {
+                flow.value = filtered
+            }
+        }
+        groupsPaging.update { list ->
+            var changed = false
+            val next = list.map { summary ->
+                val last = summary.lastMessage
+                if (last != null && isExpiredTimestamp(last.sentAt, nowMs)) {
+                    changed = true
+                    summary.copy(lastMessage = null, unread = false)
+                } else {
+                    summary
+                }
+            }
+            if (changed) next else list
         }
     }
 

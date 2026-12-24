@@ -149,7 +149,6 @@ internal fun BoxScope.StepBackScreen(screen: OneClientPauseScreen, narrow: Boole
             verticalArrangement = Arrangement.spacedBy(TOOLS_GAP),
         ) {
             PauseWidgetColumn(screen, toolsWidth, widgetRoom.coerceAtLeast(0.dp))
-            PartyBar(screen, Modifier.fillMaxWidth())
         }
     }
     if (screen.moreOpen) MoreDismiss(screen)
@@ -203,7 +202,7 @@ private fun StepBackNav(screen: OneClientPauseScreen) {
             add(TabItem(PauseNavTab.Game, "Game"))
             add(TabItem(PauseNavTab.Wardrobe, "Wardrobe"))
             if (screen.online) {
-                val dot = socialDotLabel(groups.any { it.unread }, invites.isNotEmpty())
+                val dot = socialDotLabel(groups.any { it.unread }, false)
                 add(TabItem(PauseNavTab.Social, "Social", badge = navTabBadge(dot != null), badgeDescription = dot))
             }
         }

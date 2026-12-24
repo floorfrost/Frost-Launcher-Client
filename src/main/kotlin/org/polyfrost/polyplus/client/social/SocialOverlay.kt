@@ -34,7 +34,7 @@ object SocialOverlay {
     private var pendingVoice = false
 
     fun openHostCurrentWorld(from: Screen? = currentScreen()) {
-        pendingAutoHostCurrentWorld = true
+        return
         open(from)
     }
 
@@ -63,7 +63,6 @@ object SocialOverlay {
         /*val current = mc.screen
         *///?}
 
-        if (PolyPlusConfig.socialsMenuKeybind.keyCodes?.contains(InputConstants.KEY_TAB) == true && ScreenFocus.holds(current)) return
         when {
             current is SocialOverlayScreen -> close()
             current is PolyPlusLobbyScreen -> if (!current.lobby.setup) current.showPage(if (current.lobby.page == LobbyPage.Social) LobbyPage.Home else LobbyPage.Social)

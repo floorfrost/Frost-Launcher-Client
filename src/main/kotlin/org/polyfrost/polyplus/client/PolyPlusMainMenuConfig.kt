@@ -93,13 +93,6 @@ object PolyPlusMainMenuConfig : Config(
     )
     var hideMainMenuRealms = false
 
-    @JvmStatic
-    @Switch(
-        title = "Hide Host World Button",
-        description = "Hide the Host World button in the lobby.",
-        subcategory = "Elements",
-    )
-    var hideMainMenuHostWorld = false
 
     @JvmStatic
     @Switch(

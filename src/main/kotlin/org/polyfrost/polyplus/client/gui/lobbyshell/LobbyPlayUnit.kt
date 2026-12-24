@@ -130,8 +130,7 @@ private const val RGBA_CHANNELS = 4
 private const val ALPHA_CHANNEL = 3
 private const val CHANNEL_MAX = 255
 
-internal fun hostWorldAllowed(): Boolean =
-    !PolyPlusMainMenuConfig.hideMainMenuHostWorld && PrivacyConsent.allowsOnlineServices()
+internal fun hostWorldAllowed(): Boolean = false
 
 @Composable
 internal fun PlayUnit(lobby: LobbyShell, modifier: Modifier) {
@@ -460,22 +459,8 @@ private fun PlayRow(lobby: LobbyShell, source: PlaySource) {
         singleplayer -> "Choose a world"
         else -> "Choose a server"
     }
-    val together = ready && canPlayTogether()
-    val hosted = leaderHostedWorld()
-    val names by PlayerNamesRepository.names.collectAsState()
     Row(Modifier.padding(horizontal = PanelGutter), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        if (hosted != null) {
-            val leader = names[hosted.leader] ?: hosted.name
-            PlayButton(Modifier.weight(1f), hosted.status ?: "Join $leader", "$leader is hosting a world", onClick = LeaderFollow::joinHosted)
-            if (ready) HostTile(if (singleplayer) "minecraft-block" else "globe-01", "Play", lobby::play)
-        } else {
-            PlayButton(Modifier.weight(1f), label, null, zoom = ready, onClick = lobby::play)
-            if (together) {
-                HostTile("users-01", "Play together") { startPlayTogether(if (singleplayer) world else lobby.activeServer()) }
-            } else if (singleplayer && world != null && hostable(world, session)) {
-                HostTile("log-in-04", "Host world") { lobby.host(world.id) }
-            }
-        }
+        PlayButton(Modifier.weight(1f), label, null, zoom = ready, onClick = lobby::play)
     }
 }
 
@@ -500,7 +485,6 @@ private fun hostable(world: LobbyWorld, session: String?): Boolean = world.playa
 
 private fun worldMenuItems(lobby: LobbyShell, world: LobbyWorld): List<MenuAction> = listOfNotNull(
     MenuAction("Play", { lobby.enter(world) }, icon = SOCIAL_ASSETS + "minecraft-block.svg", enabled = world.playable),
-    MenuAction("Host world", { lobby.host(world.id) }, icon = SOCIAL_ASSETS + "log-in-04.svg").takeIf { hostable(world, P2PSessionManager.currentSessionId) },
 )
 
 @Composable

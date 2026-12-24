@@ -188,7 +188,6 @@ internal fun PauseRoot(screen: OneClientPauseScreen) {
                 }
                 PauseSettingsLayer(screen, away, if (screen.stepBack) LobbyLayout.NavbarHeight else 0.dp)
                 SocialToastHost(Modifier.padding(top = (if (screen.stepBack) LobbyLayout.Top else 24.dp) - ToastDefaults.margin))
-                PlayTogetherHooks(PauseHost)
                 Curtain()
             }
         }

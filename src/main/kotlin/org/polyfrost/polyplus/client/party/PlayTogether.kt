@@ -11,7 +11,6 @@ import org.polyfrost.oneconfig.api.event.v1.eventHandler
 import org.polyfrost.oneconfig.api.notifications.v1.Notifications
 import org.polyfrost.polyplus.client.PolyPlusClient
 import org.polyfrost.polyplus.client.PolyPlusConfig
-import org.polyfrost.polyplus.client.PolyPlusPartyConfig
 import org.polyfrost.polyplus.client.frost.FrostSocialService
 import org.polyfrost.polyplus.client.host.HostWorldManager
 import org.polyfrost.polyplus.client.launcher.SessionRefresh
@@ -237,7 +236,7 @@ object PlayTogether {
             offerJoin(current)
             return
         }
-        if (!PolyPlusPartyConfig.partyPlayTogetherJoin) {
+        if (true) {
             current.offered = true
             respond(current, PlayResponse.Cancelled)
             current.stage = Stage.DONE
