@@ -24,6 +24,7 @@ import org.polyfrost.polyplus.client.featured.FeaturedServers
 import org.polyfrost.polyplus.client.features.OnboardingFeatures
 import org.polyfrost.polyplus.client.gui.ClientWatermark
 import org.polyfrost.polyplus.client.gui.PolyPlusOneConfigIntegration
+import org.polyfrost.polyplus.client.gui.gamesocial.SocialMenuSize
 import org.polyfrost.polyplus.client.network.eos.EosRtcSupport
 import org.polyfrost.polyplus.client.network.websocket.PolyConnection
 import org.polyfrost.polyplus.client.party.PartyVoice
@@ -533,8 +534,8 @@ object PolyPlusConfig : Config("${PolyPlusConstants.ID}.json", "${PolyPlusConsta
         options = ["Small", "Medium", "Large"],
         subcategory = "Social Menu",
     )
-    var socialMenuSize: org.polyfrost.polyplus.client.gui.gamesocial.SocialMenuSize =
-        org.polyfrost.polyplus.client.gui.gamesocial.SocialMenuSize.MEDIUM
+    var socialMenuSize: SocialMenuSize =
+        SocialMenuSize.MEDIUM
 
     @Keybind(
         title = "Open Wardrobe",

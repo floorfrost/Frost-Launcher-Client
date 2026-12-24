@@ -412,7 +412,7 @@ private fun TwoPanes(
 ) {
     val detail = state.detail(snapshot)
     val opened = detail != null || window.blockedOpen || window.view != null
-    val invites = emptyList<org.polyfrost.polyplus.client.gui.lobbysocial.InboxItem>()
+    val invites = emptyList<InboxItem>()
     Row(Modifier.windowFrame(layout)) {
         if (!layout.singlePane || !opened) {
             LeftPane(window, state, snapshot, invites, reconnecting, onClose, Modifier.width(layout.left).fillMaxHeight())

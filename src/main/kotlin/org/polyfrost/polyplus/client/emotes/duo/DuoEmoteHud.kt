@@ -1,6 +1,7 @@
 package org.polyfrost.polyplus.client.emotes.duo
 
 import net.minecraft.client.Minecraft
+import org.polyfrost.oneconfig.api.ui.v1.keybind.KeyModifiers
 import org.polyfrost.oneconfig.api.ui.v1.keybind.OneConfigKeybind
 import org.polyfrost.polyplus.client.PolyPlusConfig
 import org.polyfrost.polyplus.client.emotes.context.ContextEmotes
@@ -135,8 +136,8 @@ object DuoEmoteHud {
         prompts.firstOrNull()?.let { request ->
             DuoEmotes.promptShown(request)
             val name = DuoEmotes.nameOf(request.partner)
-            val accept = org.polyfrost.oneconfig.api.ui.v1.keybind.OneConfigKeybind(null, null, org.polyfrost.oneconfig.api.ui.v1.keybind.KeyModifiers.NONE, 0L) { false }
-            val decline = org.polyfrost.oneconfig.api.ui.v1.keybind.OneConfigKeybind(null, null, org.polyfrost.oneconfig.api.ui.v1.keybind.KeyModifiers.NONE, 0L) { false }
+            val accept = OneConfigKeybind(null, null, KeyModifiers.NONE, 0L) { false }
+            val decline = OneConfigKeybind(null, null, KeyModifiers.NONE, 0L) { false }
             val keys = when {
                 !accept.isBound -> "Set a key for Accept Duo Emote in the PolyPlus settings to join"
                 decline.isBound -> "Press ${key(accept)} to join or ${key(decline)} to say no"
@@ -184,7 +185,7 @@ object DuoEmoteHud {
     }
 
     private fun cancelLine(): Line? {
-        val stop = org.polyfrost.oneconfig.api.ui.v1.keybind.OneConfigKeybind(null, null, org.polyfrost.oneconfig.api.ui.v1.keybind.KeyModifiers.NONE, 0L) { false }
+        val stop = OneConfigKeybind(null, null, KeyModifiers.NONE, 0L) { false }
         return if (stop.isBound) Line("Press ${key(stop)} to cancel", DETAIL) else null
     }
 
