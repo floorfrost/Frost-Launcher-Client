@@ -145,7 +145,15 @@ object PolyPlusOneConfigIntegration {
             "lootbeams-oneconfig" -> "lootbeams"
             else -> base
         }
-        if (id.startsWith("polyplus")) return MOD_ICONS + "polyplus.svg"
+        if (
+            id.startsWith("polyplus") ||
+            id == "oneconfig" ||
+            id == "themes" ||
+            id.startsWith("oneconfig.") ||
+            defaultIcon?.contains("oneconfig-icon") == true
+        ) {
+            return MOD_ICONS + "polyplus.svg"
+        }
         return if (id in modIcons) "$MOD_ICONS$id.svg" else defaultIcon
     }
 }

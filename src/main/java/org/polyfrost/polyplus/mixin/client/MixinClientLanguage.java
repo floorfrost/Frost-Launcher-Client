@@ -6,6 +6,7 @@ import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.llamalad7.mixinextras.sugar.Local;
 import net.minecraft.client.resources.language.ClientLanguage;
 import net.minecraft.server.packs.resources.Resource;
+import org.polyfrost.polyplus.client.FrostBranding;
 import org.slf4j.Logger;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
@@ -37,7 +38,11 @@ public class MixinClientLanguage {
             *///?}
     ) {
         try {
-            original.call(stream, output);
+            BiConsumer<String, String> wrapped = (key, value) -> output.accept(
+                    key,
+                    key != null && key.startsWith("oneconfig.") ? FrostBranding.rebrandText(value) : value
+            );
+            original.call(stream, wrapped);
         } catch (RuntimeException e) {
             LOGGER.warn("Failed to load translations for {} from pack {}", languageCode, resource.sourcePackId(), e);
         }

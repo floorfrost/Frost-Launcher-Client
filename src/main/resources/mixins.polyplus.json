@@ -625,6 +625,11 @@
     "compat.oneconfig.MixinExternalSounds",
     "compat.oneconfig.MixinUiSounds",
     "compat.oneconfig.MixinGlHost",
+    "compat.oneconfig.MixinI18nPlatform",
+    "compat.oneconfig.MixinIconResource",
+    "compat.oneconfig.MixinOneConfigI18n",
+    "compat.oneconfig.MixinOneConfigText",
+    "compat.oneconfig.MixinThemesScreen",
     "compat.polyblur.MixinPolyBlurConfigLobby",
     "compat.polyhitbox.MixinPolyHitboxRenderer",
     //? if > 1.8.9

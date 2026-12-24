@@ -141,10 +141,10 @@ internal object OneClientSettingsPages : SettingsEntryProvider {
             "These settings are not loaded",
             Modifier.fillMaxSize(),
             icon = "settings",
-            text = "They may still be loading, or open in OneConfig instead.",
+            text = "They may still be loading, or open in FrostConfig instead.",
             action = {
                 TextButton(
-                    "Open in OneConfig",
+                    "Open in FrostConfig",
                     { OneConfigUI.open(OneConfigDestination.ModConfig(OneConfigPages.modConfig(id))) },
                     style = ControlStyle.Primary,
                     size = ControlSize.Large,

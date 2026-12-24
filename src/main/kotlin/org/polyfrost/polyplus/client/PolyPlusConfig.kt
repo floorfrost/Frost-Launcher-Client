@@ -145,8 +145,8 @@ object PolyPlusConfig : Config("${PolyPlusConstants.ID}.json", "${PolyPlusConsta
 
     @JvmStatic
     @Switch(
-        title = "Frost Launcher Section in OneConfig",
-        description = "Show the Frost Launcher pages in the OneConfig sidebar. These settings stay available from the Mods tab and Minecraft's options.",
+        title = "Frost Launcher Section in FrostConfig",
+        description = "Show the Frost Launcher pages in the FrostConfig sidebar. These settings stay available from the Mods tab and Minecraft's options.",
     )
     var oneConfigSection = true
 
@@ -223,7 +223,7 @@ object PolyPlusConfig : Config("${PolyPlusConstants.ID}.json", "${PolyPlusConsta
     @JvmStatic
     @Switch(
         title = "Use Accent Color",
-        description = "Draw the watermark in your OneConfig accent color.",
+        description = "Draw the watermark in your FrostConfig accent color.",
         subcategory = "Watermark",
     )
     var watermarkAccentColor = true

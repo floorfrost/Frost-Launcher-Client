@@ -953,7 +953,7 @@ private fun WatermarkPage(watermark: Boolean, onWatermark: (Boolean) -> Unit) {
 
 @Composable
 private fun HudFirstPage(hudFirst: Boolean, onHudFirst: (Boolean) -> Unit) {
-    Header("Continuing with", "OneConfig Keybind")
+    Header("Continuing with", "Config Keybind")
     Column(
         Modifier.fillMaxSize().padding(top = CONTENT_TOP.dp, bottom = (PANEL_HEIGHT - CONTENT_BOTTOM).dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -1924,8 +1924,8 @@ private fun ChoiceButton(
 private class UiStyleOption(val style: Int, val label: String, val caption: String, val glass: Boolean)
 
 private val UiStyleOptions = listOf(
-    UiStyleOption(OnboardingFeatures.UI_STYLE_POLYFROSTED, "Polyfrosted", "Frosted panels, the OneConfig look", glass = false),
-    UiStyleOption(OnboardingFeatures.UI_STYLE_POLYGLASS, "PolyGlass", "See-through glass over your game", glass = true),
+    UiStyleOption(OnboardingFeatures.UI_STYLE_POLYFROSTED, "Frosted", "Frosted panels, the FrostConfig look", glass = false),
+    UiStyleOption(OnboardingFeatures.UI_STYLE_POLYGLASS, "Glass", "See-through glass over your game", glass = true),
     UiStyleOption(OnboardingFeatures.UI_STYLE_MINECRAFT, "Minecraft", "Blocky, like the vanilla menus", glass = false),
 )
 
@@ -2512,7 +2512,7 @@ private fun pageSpeech(step: OnboardingStep, page: Int, waiting: Boolean): Strin
         OnboardingStep.Sprint -> "Toggle Sprint. $SPRINT_TEXT"
         is OnboardingStep.Mods -> "Mods: " + step.cards.joinToString(" and ") { modCardTitle(it) } + "."
         OnboardingStep.Watermark -> "Watermark. $WATERMARK_TEXT"
-        OnboardingStep.HudFirst -> "OneConfig Keybind. $HUD_FIRST_TEXT Choose Mods Menu or HUD Editor."
+        OnboardingStep.HudFirst -> "Config Keybind. $HUD_FIRST_TEXT Choose Mods Menu or HUD Editor."
         OnboardingStep.BlockHighlight -> "Block Highlight. Pick a preset to start from, then adjust the outline and fill."
         OnboardingStep.MotionBlur ->
             if (waiting) {
@@ -2794,7 +2794,7 @@ private const val SPRINT_TEXT = "Turn sprinting into a toggle so you keep runnin
 private const val WATERMARK_TEXT =
     "Show the Frost Launcher logo in inventories and options screens. You can move, resize or recolor it later in settings."
 private const val HUD_FIRST_TEXT =
-    "Choose what the OneConfig keybind (Right Shift by default) opens first. From the HUD editor, click the logo in the middle to get to your mods."
+    "Choose what the Config keybind (Right Shift by default) opens first. From the HUD editor, click the logo in the middle to get to your mods."
 private const val SCREENS_TOP = 122f
 private const val SCREENS_WIDTH = PANEL_WIDTH - CARD_MARGIN * 2f
 private const val SCREENS_ACTION_WIDTH = 96f

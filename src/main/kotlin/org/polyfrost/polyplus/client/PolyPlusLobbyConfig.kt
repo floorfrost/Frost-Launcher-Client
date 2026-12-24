@@ -95,7 +95,7 @@ object PolyPlusLobbyConfig : Config(
     @JvmStatic
     @Switch(
         title = "Mute Lobby Music",
-        description = "Silence the lobby music and OneConfig's ambience without changing your track or volume.",
+        description = "Silence the lobby music and FrostConfig's ambience without changing your track or volume.",
     )
     var lobbyMusicMuted = false
 
@@ -109,7 +109,7 @@ object PolyPlusLobbyConfig : Config(
     @JvmStatic
     @Switch(
         title = "Mute During Media",
-        description = "Fade out the lobby music and OneConfig's ambience while music or a video plays on your computer.",
+        description = "Fade out the lobby music and FrostConfig's ambience while music or a video plays on your computer.",
     )
     var muteAmbienceDuringMedia = true
 

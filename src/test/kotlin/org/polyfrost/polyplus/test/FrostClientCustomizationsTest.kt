@@ -2,8 +2,11 @@ package org.polyfrost.polyplus.test
 
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertNotNull
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.polyfrost.oneconfig.api.config.v1.annotations.Keybind
+import org.polyfrost.polyplus.client.FrostBranding
 import org.polyfrost.polyplus.client.PolyPlusConfig
 import org.polyfrost.polyplus.client.PolyPlusControllers
 import org.polyfrost.polyplus.client.PolyPlusMainMenuConfig
@@ -88,5 +91,30 @@ class FrostClientCustomizationsTest {
         assertFalse(EmoteWheelKeybind.claimsButton(0))
         assertFalse(PolyPlusControllers.canBindEmoteWheel())
         assertFalse(PolyPlusConfig.voiceEnabled)
+    }
+
+    @Test
+    fun `frost branding rewrites OneConfig strings and remaps OneConfig icons`() {
+        assertEquals("Welcome to FrostConfig!", FrostBranding.rebrandText("Welcome to OneConfig!"))
+        assertEquals(
+            "Press 'RSHIFT' to open FrostConfig and access all your mod settings in one place.",
+            FrostBranding.rebrandText("Press 'RSHIFT' to open OneConfig and access all your mod settings in one place."),
+        )
+        assertEquals("Config Keybind", FrostBranding.rebrandText("OneConfig Keybind"))
+        assertEquals("Frosted Dark", FrostBranding.rebrandText("Polyfrosted Dark"))
+        assertEquals("Glass Light", FrostBranding.rebrandText("PolyGlass Light"))
+        assertEquals("FrostConfig", FrostBranding.rebrandText("OneConfig"))
+        assertEquals("assets/polyplus/mainmenu/logo.svg", FrostBranding.remapIconPath("/assets/oneconfig/brand/oneconfig-icon.svg"))
+        assertEquals("assets/polyplus/brand/oneclient.svg", FrostBranding.remapIconPath("assets/oneconfig/brand/oneconfig.svg"))
+        assertEquals("assets/polyplus/brand/frost-wordmark-dark.svg", FrostBranding.remapIconPath("assets/oneconfig/brand/oneconfig-light.svg"))
+
+        assertNotNull(FrostBranding.loadRemappedIcon("assets/oneconfig/brand/oneconfig-icon.svg"))
+        val polyplusModIcon = FrostBranding::class.java.classLoader
+            .getResourceAsStream("assets/polyplus/modicons/polyplus.svg")
+            ?.bufferedReader()
+            ?.readText()
+        assertNotNull(polyplusModIcon)
+        assertTrue(polyplusModIcon!!.contains("viewBox=\"0 0 256 256\""))
+        assertFalse(polyplusModIcon.contains("Frame 11"))
     }
 }

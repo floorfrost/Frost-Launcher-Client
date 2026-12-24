@@ -214,7 +214,7 @@ private fun MusicPopover(
             valueText = { "${it.roundToInt()}%" },
         )
         PanelSlider(
-            "OneConfig ambience",
+            "FrostConfig ambience",
             ambience,
             {
                 ambience = it
