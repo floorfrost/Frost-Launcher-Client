@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.7.19] - 2026-12-26
+
+### Fixed
+- Compared Cloud Firestore and RTDB Partner Server timestamps in `FeaturedServers` so the newest edited server IP/name always wins even if one backend lags
+- Updated `LobbyServers` to refresh cached `ServerData.name`, bump UI `revision`, and include file length in local handoff change detection when server details update live
+
 ## [2.7.18] - 2026-12-26
 
 ### Changed

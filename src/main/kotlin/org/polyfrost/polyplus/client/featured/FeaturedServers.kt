@@ -307,11 +307,12 @@ object FeaturedServers {
         }
 
     private suspend fun fetchRemotePartnerServers(): PartnerServersPayload? {
+        val candidates = mutableListOf<PartnerServersPayload>()
         val token = FrostAuthService.validToken()
         if (!token.isNullOrBlank()) {
             val fsDoc = FrostFirestoreRest.getDoc(PARTNER_DOC_PATH, token)
             if (fsDoc != null) {
-                PartnerServersCodec.decodeFirestoreFields(fsDoc.fields)?.let { return it }
+                PartnerServersCodec.decodeFirestoreFields(fsDoc.fields)?.let { candidates += it }
             }
         }
 
@@ -323,10 +324,10 @@ object FeaturedServers {
         }.getOrNull()
         if (publicFsResp != null && publicFsResp.status.isSuccess()) {
             val body = runCatching { publicFsResp.bodyAsText() }.getOrNull().orEmpty()
-            PartnerServersCodec.decodeFirestoreDocument(body)?.let { return it }
+            PartnerServersCodec.decodeFirestoreDocument(body)?.let { candidates += it }
         }
 
-        // RTDB fallback
+        // RTDB source (compare updatedAt alongside Firestore so the newest edit always wins)
         val rtdbResp = runCatching {
             PolyPlusClient.HTTP.get("${FrostFirebaseConfig.RTDB_BASE}/$PARTNER_RTDB_PATH") {
                 if (!token.isNullOrBlank()) {
@@ -337,10 +338,10 @@ object FeaturedServers {
         if (rtdbResp != null && rtdbResp.status.isSuccess()) {
             val body = runCatching { rtdbResp.bodyAsText() }.getOrNull().orEmpty()
             if (body.isNotBlank() && body != "null") {
-                PartnerServersCodec.decodeLauncherJson(body)?.let { return it }
+                PartnerServersCodec.decodeLauncherJson(body)?.let { candidates += it }
             }
         }
-        return null
+        return candidates.maxByOrNull { it.updatedAt }
     }
 
     @JvmStatic
@@ -487,7 +488,7 @@ object FeaturedServers {
         val candidates = candidateHandoffFiles()
         val stamp = buildString {
             candidates.forEach { file ->
-                if (file.isFile) append(file.absolutePath).append(':').append(file.lastModified()).append(';')
+                if (file.isFile) append(file.absolutePath).append(':').append(file.lastModified()).append(':').append(file.length()).append(';')
             }
             if (envJson != null) append("env:").append(envJson.hashCode())
         }
@@ -537,7 +538,7 @@ object FeaturedServers {
                 candidate.updatedAt > current.updatedAt -> true
                 candidate.updatedAt == current.updatedAt && candidate.configured && !current.configured -> true
                 !current.configured && !candidate.configured && committed.servers.isEmpty() -> true
-                candidate.updatedAt == current.updatedAt && candidate.servers != current.servers && candidate.configured -> true
+                candidate.updatedAt == current.updatedAt && candidate != current && candidate.configured -> true
                 else -> false
             }
             if (!shouldAccept) return

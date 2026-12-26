@@ -429,7 +429,12 @@ internal class LobbyServers(private val minecraft: Minecraft) {
     }
 
     private fun unsavedData(name: String, ip: String): ServerData =
-        unsaved.getOrPut(ip.lowercase()) { ServerData(name, ip, ServerData.Type.OTHER) }
+        unsaved.getOrPut(ip.lowercase()) { ServerData(name, ip, ServerData.Type.OTHER) }.also {
+            if (it.name != name) {
+                it.name = name
+                ServerRevisions.bump(it)
+            }
+        }
 
     private fun rebuildFeatured() {
         featuredRevision = FeaturedServers.revision()
@@ -441,6 +446,7 @@ internal class LobbyServers(private val minecraft: Minecraft) {
             .map { ServerEntry(unsavedData(it.name, it.address), kind, featured = it) }
         featured = rows(snapshot.featuredServers(now), ServerKind.FEATURED)
         sponsored = rows(snapshot.sponsoredServers(now), ServerKind.SPONSORED)
+        revision++
     }
 
     private fun persist(data: ServerData) {
