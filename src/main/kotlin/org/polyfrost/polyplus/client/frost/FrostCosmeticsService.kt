@@ -109,7 +109,7 @@ internal class FrostPlayerCosmeticEntry(
     val fetchedAtMs: Long,
 )
 
-private class DecodedCapeAnimation(
+internal class DecodedCapeAnimation(
     val frames: List<Identifier>,
     val delaysMs: LongArray,
 ) {
@@ -214,6 +214,18 @@ object FrostCosmeticsService {
         PolyPlusClient.SCOPE.launch(Dispatchers.IO) {
             refreshCommunitySkins()
         }
+    }
+
+    internal fun onTexturesReleased() {
+        val skinsRemoved = pruneStaleCacheEntries(decodedSkins) { hash, _ ->
+            RemoteTextures.isRegistered(skinTexturePath(hash))
+        }
+        val capesRemoved = pruneStaleCacheEntries(decodedCapes) { _, cape ->
+            isCapeRegistered(cape, RemoteTextures::isRegistered)
+        }
+        if (skinsRemoved) skinVersion++
+        if (capesRemoved) capeVersion++
+        if (skinsRemoved || capesRemoved) CapeResolver.invalidate()
     }
 
     fun hasActiveAnimatedCape(): Boolean {
@@ -665,7 +677,7 @@ object FrostCosmeticsService {
 
     private fun resolveCapeTexture(url: String): Identifier? {
         val hash = urlHash(url)
-        decodedCapes[hash]?.let { return it.currentTexture() }
+        cachedCapeIfRegistered(decodedCapes, hash, RemoteTextures::isRegistered)?.let { return it }
         if (System.currentTimeMillis() < (failedCapes[hash] ?: 0L)) return null
         if (!pendingCapes.add(hash)) return null
         PolyPlusClient.SCOPE.launch(Dispatchers.IO) {
@@ -690,9 +702,7 @@ object FrostCosmeticsService {
 
     private fun resolveSkin(url: String, slim: Boolean): PreviewSkin? {
         val hash = urlHash(url)
-        decodedSkins[hash]?.let { cached ->
-            return if (cached.slim == slim) cached else PreviewSkin(cached.texture, slim).also { decodedSkins[hash] = it }
-        }
+        cachedSkinIfRegistered(decodedSkins, hash, slim, RemoteTextures::isRegistered)?.let { return it }
         if (System.currentTimeMillis() < (failedSkins[hash] ?: 0L)) return null
         if (!pendingSkins.add(hash)) return null
         PolyPlusClient.SCOPE.launch(Dispatchers.IO) {
@@ -733,7 +743,7 @@ object FrostCosmeticsService {
         val modern = if (raw.height == 32) modernSkinLayout(raw) else raw
         val rgba = argbToRgba(modern)
         val pathId = skinTexturePath(hash)
-        RemoteTextures.registerPixels(pathId, modern.width, modern.height, rgba)
+        RemoteTextures.registerPixels(pathId, modern.width, modern.height, rgba, keepOnReset = true)
         skinBitmaps[hash] = PolyBitmap.fromAwt(modern).asComposeImageBitmap()
         return PreviewSkin(skinTextureLocation(hash), slim)
     }
@@ -753,7 +763,7 @@ object FrostCosmeticsService {
             val (img, delay) = frames[i]
             val id = capeTextureLocation(hash, i)
             val rgba = argbToRgba(img)
-            RemoteTextures.registerPixels(id, img.width, img.height, rgba)
+            RemoteTextures.registerPixels(id, img.width, img.height, rgba, keepOnReset = true)
             ids.add(id)
             delays[i] = delay
         }
@@ -939,13 +949,48 @@ object FrostCosmeticsService {
     private fun urlHash(url: String): String =
         Hashing.sha256().hashString(url, StandardCharsets.UTF_8).toString().take(32)
 
-    private fun capeTextureLocation(hash: String, frame: Int): Identifier =
+    internal fun isCapeRegistered(
+        cape: DecodedCapeAnimation,
+        isRegistered: (Identifier) -> Boolean,
+    ): Boolean = cape.frames.isNotEmpty() && cape.frames.all(isRegistered)
+
+    internal fun cachedSkinIfRegistered(
+        cache: MutableMap<String, PreviewSkin>,
+        hash: String,
+        slim: Boolean,
+        isRegistered: (Identifier) -> Boolean,
+    ): PreviewSkin? {
+        val cached = cache[hash] ?: return null
+        if (isRegistered(skinTexturePath(hash))) {
+            return if (cached.slim == slim) cached else PreviewSkin(cached.texture, slim).also { cache[hash] = it }
+        }
+        cache.remove(hash, cached)
+        return null
+    }
+
+    internal fun cachedCapeIfRegistered(
+        cache: MutableMap<String, DecodedCapeAnimation>,
+        hash: String,
+        isRegistered: (Identifier) -> Boolean,
+    ): Identifier? {
+        val cached = cache[hash] ?: return null
+        if (isCapeRegistered(cached, isRegistered)) return cached.currentTexture()
+        cache.remove(hash, cached)
+        return null
+    }
+
+    internal inline fun <K, V> pruneStaleCacheEntries(
+        cache: MutableMap<K, V>,
+        crossinline isRegistered: (K, V) -> Boolean,
+    ): Boolean = cache.entries.removeIf { (key, value) -> !isRegistered(key, value) }
+
+    internal fun capeTextureLocation(hash: String, frame: Int): Identifier =
         Identifier.fromNamespaceAndPath(PolyPlusConstants.ID, "frost_cape/${hash}_$frame")
 
-    private fun skinTextureLocation(hash: String): Identifier =
+    internal fun skinTextureLocation(hash: String): Identifier =
         Identifier.fromNamespaceAndPath(PolyPlusConstants.ID, "frost_skin/$hash")
 
-    private fun skinTexturePath(hash: String): Identifier {
+    internal fun skinTexturePath(hash: String): Identifier {
         //? if >= 1.21.10 {
         return Identifier.fromNamespaceAndPath(PolyPlusConstants.ID, "textures/frost_skin/$hash.png")
         //?} else {

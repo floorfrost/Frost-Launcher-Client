@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.7.16] - 2026-12-26
+
+### Fixed
+- Kept Frost Wardrobe skin and cape textures registered across server disconnect resets (`RemoteTextures` persistence + cache validation) so returning to the Frost Launcher Lobby no longer turns player skins into the black-and-purple missing texture
+
 ## [2.7.15] - 2026-12-26
 
 ### Changed

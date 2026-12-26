@@ -35,6 +35,7 @@ import org.polyfrost.polyplus.client.cosmetics.assets.readAtMost
 import org.polyfrost.polyplus.client.cosmetics.colors.CosmeticPalettes
 import org.polyfrost.polyplus.client.cosmetics.outfits.SkinLibrary
 import org.polyfrost.polyplus.client.cosmetics.render.PaletteTextures
+import org.polyfrost.polyplus.client.frost.FrostCosmeticsService
 import org.polyfrost.polyplus.client.cosmetics.sets.BonusEffects
 import org.polyfrost.polyplus.client.cosmetics.sets.BonusState
 import org.polyfrost.polyplus.client.gui.preview.PreviewTryOn
@@ -221,6 +222,7 @@ object CosmeticAssetCache {
         RemoteTextures.releaseAll()
         SkinLibrary.onTexturesReleased()
         MojangCapeService.onTexturesReleased()
+        FrostCosmeticsService.onTexturesReleased()
         //?}
         installs++
     }

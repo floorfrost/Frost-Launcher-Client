@@ -64,10 +64,16 @@ internal object RemoteTextures {
         *///?}
     }
 
-    fun registerPixels(textureId: Identifier, width: Int, height: Int, rgba: ByteArray): Identifier {
+    fun registerPixels(
+        textureId: Identifier,
+        width: Int,
+        height: Int,
+        rgba: ByteArray,
+        keepOnReset: Boolean = false,
+    ): Identifier {
         val staged = stagePixels(textureId, width, height, rgba)
         try {
-            return ClientPlatform.runOnMainSync(staged::publish)
+            return ClientPlatform.runOnMainSync { staged.publish(keepOnReset) }
         } finally {
             staged.close()
         }
@@ -126,7 +132,7 @@ internal object RemoteTextures {
         /*private var image: BufferedImage?,
         *///?}
     ) : AutoCloseable {
-        fun publish(): Identifier {
+        fun publish(keepOnReset: Boolean = false): Identifier {
             val pending = checkNotNull(image) { "Texture $id was already published or discarded" }
             release(id)
             if (partial) translucent.add(id)
@@ -143,6 +149,7 @@ internal object RemoteTextures {
             image = null
             Minecraft.getInstance().textureManager.register(id, dynamicTexture)
             registered[id] = dynamicTexture
+            if (keepOnReset) persistent.add(id)
             logger.debug("Registered remote texture {}", id)
             return id
         }
