@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.7.20] - 2026-12-26
+
+### Fixed
+- Replaced the legacy OneUI badge glyph on the top-right **Frost Launcher settings** button (`OptionsScreen`) and classic Title Screen corner button with Frost Launcher's logo (`frost-icon.png` with `logo.svg` fallback) in `VanillaMenuButton`, including `1.8.9` support in `MixinScreen`
+
 ## [2.7.19] - 2026-12-26
 
 ### Fixed

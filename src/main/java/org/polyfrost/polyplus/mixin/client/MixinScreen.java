@@ -177,6 +177,7 @@ import org.polyfrost.polyplus.client.PolyPlusMainMenuConfig;
 import org.polyfrost.polyplus.client.gui.MainMenuReplacement;
 import org.polyfrost.polyplus.client.gui.MenuPanorama;
 import org.polyfrost.polyplus.client.gui.PauseMenuPanel;
+import org.polyfrost.polyplus.client.gui.VanillaMenuButton;
 import org.polyfrost.polyplus.mixin.client.access.GuiElementInvoker;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
@@ -200,7 +201,9 @@ public class MixinScreen {
 
     @Inject(method = "render", at = @At("TAIL"))
     private void polyplus$drawPauseMenuPanel(int mouseX, int mouseY, float tickDelta, CallbackInfo ci) {
-        PauseMenuPanel.render((Screen) (Object) this, mouseX, mouseY);
+        Screen self = (Screen) (Object) this;
+        PauseMenuPanel.render(self, mouseX, mouseY);
+        VanillaMenuButton.renderLegacy(self);
     }
 
     @Inject(method = "drawBackgroundTexture", at = @At("HEAD"), cancellable = true)

@@ -13,6 +13,7 @@ import org.polyfrost.polyplus.client.PolyPlusMainMenuConfig
 import org.polyfrost.polyplus.client.PolyPlusPauseConfig
 import org.polyfrost.polyplus.client.emotes.EmoteWheelKeybind
 import org.polyfrost.polyplus.client.gui.PolyPlusOneConfigIntegration
+import org.polyfrost.polyplus.client.gui.VanillaMenuButton
 import org.polyfrost.polyplus.client.gui.gamesocial.SocialMenuSize
 import org.polyfrost.polyplus.client.gui.lobbyshell.hostWorldAllowed
 
@@ -116,5 +117,13 @@ class FrostClientCustomizationsTest {
         assertNotNull(polyplusModIcon)
         assertTrue(polyplusModIcon!!.contains("viewBox=\"0 0 256 256\""))
         assertFalse(polyplusModIcon.contains("Frame 11"))
+    }
+
+    @Test
+    fun `vanilla menu and options corner buttons use Frost Launcher assets`() {
+        val cl = FrostClientCustomizationsTest::class.java.classLoader
+        assertNotNull(cl.getResourceAsStream(VanillaMenuButton.FROST_ICON_PATH), "Missing Frost icon: ${VanillaMenuButton.FROST_ICON_PATH}")
+        assertNotNull(cl.getResourceAsStream(VanillaMenuButton.FROST_FALLBACK_ICON_PATH), "Missing Frost SVG fallback: ${VanillaMenuButton.FROST_FALLBACK_ICON_PATH}")
+        assertFalse(VanillaMenuButton::class.java.declaredFields.any { it.name.contains("badgeIcon", ignoreCase = true) })
     }
 }

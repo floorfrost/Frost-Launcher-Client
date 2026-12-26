@@ -1,7 +1,7 @@
 {
-  "version": "2.7.19",
+  "version": "2.7.20",
   "repository": "floorfrost/Frost-Launcher-Client",
-  "tag": "v2.7.19",
+  "tag": "v2.7.20",
   "bundles": {
     "26.4": {
       "minecraft": "26.4",
@@ -9,10 +9,10 @@
       "fabricLoader": "0.20.1",
       "mods": [
         {
-          "fileName": "frostlauncherclient-2.7.19+26.4.jar",
-          "url": "https://github.com/floorfrost/Frost-Launcher-Client/releases/download/v2.7.19/frostlauncherclient-2.7.19%2B26.4.jar",
-          "sha1": "7b10f14e9e4bcb0c4ea1d9d8f638b9f002795adc",
-          "size": 92893309
+          "fileName": "frostlauncherclient-2.7.20+26.4.jar",
+          "url": "https://github.com/floorfrost/Frost-Launcher-Client/releases/download/v2.7.20/frostlauncherclient-2.7.20%2B26.4.jar",
+          "sha1": "88d809cd6951853c1d4186555a68ef9a3115320e",
+          "size": 92897040
         },
         {
           "fileName": "OneConfig-26.4-fabric-1.12.1.jar",
@@ -46,10 +46,10 @@
       "fabricLoader": "0.20.1",
       "mods": [
         {
-          "fileName": "frostlauncherclient-2.7.19+26.3.jar",
-          "url": "https://github.com/floorfrost/Frost-Launcher-Client/releases/download/v2.7.19/frostlauncherclient-2.7.19%2B26.3.jar",
-          "sha1": "651ce9485ecfcef2acaf839aa1204d76c58cefd6",
-          "size": 92963355
+          "fileName": "frostlauncherclient-2.7.20+26.3.jar",
+          "url": "https://github.com/floorfrost/Frost-Launcher-Client/releases/download/v2.7.20/frostlauncherclient-2.7.20%2B26.3.jar",
+          "sha1": "2d9d503770822ffc1071d175bf46ec6862c15640",
+          "size": 92967084
         },
         {
           "fileName": "OneConfig-26.3-fabric-1.12.1.jar",
@@ -83,10 +83,10 @@
       "fabricLoader": "0.20.1",
       "mods": [
         {
-          "fileName": "frostlauncherclient-2.7.19+26.2.jar",
-          "url": "https://github.com/floorfrost/Frost-Launcher-Client/releases/download/v2.7.19/frostlauncherclient-2.7.19%2B26.2.jar",
-          "sha1": "e7a6e05a45183f54a85a633ca574265852ad0af6",
-          "size": 92956823
+          "fileName": "frostlauncherclient-2.7.20+26.2.jar",
+          "url": "https://github.com/floorfrost/Frost-Launcher-Client/releases/download/v2.7.20/frostlauncherclient-2.7.20%2B26.2.jar",
+          "sha1": "ac101b20395ac308e59b1b2893bf588bd0bc7c0f",
+          "size": 92960551
         },
         {
           "fileName": "OneConfig-26.2-fabric-1.12.1.jar",
@@ -120,10 +120,10 @@
       "fabricLoader": "0.20.1",
       "mods": [
         {
-          "fileName": "frostlauncherclient-2.7.19+26.1.jar",
-          "url": "https://github.com/floorfrost/Frost-Launcher-Client/releases/download/v2.7.19/frostlauncherclient-2.7.19%2B26.1.jar",
-          "sha1": "9ccfa5982643f372a0adc50906aa2b1e680b81d1",
-          "size": 92946222
+          "fileName": "frostlauncherclient-2.7.20+26.1.jar",
+          "url": "https://github.com/floorfrost/Frost-Launcher-Client/releases/download/v2.7.20/frostlauncherclient-2.7.20%2B26.1.jar",
+          "sha1": "fbb92b2f32642d727a38e2e43de229985d5a2504",
+          "size": 92949951
         },
         {
           "fileName": "OneConfig-26.1-fabric-1.12.1.jar",
@@ -157,10 +157,10 @@
       "fabricLoader": "0.20.1",
       "mods": [
         {
-          "fileName": "frostlauncherclient-2.7.19+1.21.11.jar",
-          "url": "https://github.com/floorfrost/Frost-Launcher-Client/releases/download/v2.7.19/frostlauncherclient-2.7.19%2B1.21.11.jar",
-          "sha1": "0e1e0d8e3487175178c0b36ea002b7dc1e16f197",
-          "size": 93454096
+          "fileName": "frostlauncherclient-2.7.20+1.21.11.jar",
+          "url": "https://github.com/floorfrost/Frost-Launcher-Client/releases/download/v2.7.20/frostlauncherclient-2.7.20%2B1.21.11.jar",
+          "sha1": "03526e5865d25d65b8708b261e6badb832248716",
+          "size": 93457926
         },
         {
           "fileName": "OneConfig-1.21.11-fabric-1.12.1.jar",
@@ -194,10 +194,10 @@
       "fabricLoader": "0.20.1",
       "mods": [
         {
-          "fileName": "frostlauncherclient-2.7.19+1.21.1.jar",
-          "url": "https://github.com/floorfrost/Frost-Launcher-Client/releases/download/v2.7.19/frostlauncherclient-2.7.19%2B1.21.1.jar",
-          "sha1": "4e159c43180cbeb1105acbd421b68d27adb5092c",
-          "size": 93402679
+          "fileName": "frostlauncherclient-2.7.20+1.21.1.jar",
+          "url": "https://github.com/floorfrost/Frost-Launcher-Client/releases/download/v2.7.20/frostlauncherclient-2.7.20%2B1.21.1.jar",
+          "sha1": "a547a825f927870f22b15a3ade18a895219300fd",
+          "size": 93406517
         },
         {
           "fileName": "OneConfig-1.21.1-fabric-1.12.1.jar",
@@ -232,10 +232,10 @@
       "requiredJavaMajor": 25,
       "mods": [
         {
-          "fileName": "frostlauncherclient-2.7.19+1.8.9.jar",
-          "url": "https://github.com/floorfrost/Frost-Launcher-Client/releases/download/v2.7.19/frostlauncherclient-2.7.19%2B1.8.9.jar",
-          "sha1": "ce7433be9d586771466ffaa83052d3817c036ea3",
-          "size": 93081931
+          "fileName": "frostlauncherclient-2.7.20+1.8.9.jar",
+          "url": "https://github.com/floorfrost/Frost-Launcher-Client/releases/download/v2.7.20/frostlauncherclient-2.7.20%2B1.8.9.jar",
+          "sha1": "d242e3413bfebf6bc042290b2372c9758b7d70eb",
+          "size": 93088283
         },
         {
           "fileName": "OneConfig-1.8.9-ornithe-1.12.1.jar",
