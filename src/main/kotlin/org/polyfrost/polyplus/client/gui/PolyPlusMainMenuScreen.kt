@@ -29,7 +29,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -104,7 +103,6 @@ import org.polyfrost.polyplus.client.PolyPlusMainMenuConfig
 import org.polyfrost.polyplus.client.PolyPlusRecentServers
 import org.polyfrost.polyplus.client.RecentServer
 import org.polyfrost.polyplus.client.featured.FeaturedServers
-import org.polyfrost.polyplus.client.featured.MainMenuFeaturedServer
 import org.polyfrost.polyplus.client.gui.lobbyshell.LocalGlassRegistry
 import org.polyfrost.polyplus.client.gui.lobbyshell.LocalRootSize
 import org.polyfrost.polyplus.client.gui.lobbyshell.sceneBlur
@@ -411,7 +409,6 @@ private fun MainMenu(
                             .padding(top = sideTop, start = edgeX(50f), end = edgeX(50f)),
                         verticalArrangement = Arrangement.spacedBy(14.dp),
                     ) {
-                        FeaturedServerCard(Modifier, pingTick, actions)
                         if (!PolyPlusMainMenuConfig.hideMainMenuQuickplay) {
                             LeftColumn(Modifier, quickplay, pingTick, actions)
                         }
@@ -646,81 +643,6 @@ private fun WindowControls(modifier: Modifier, actions: MenuActions) {
 private fun ThemeToggleButton() {
     val theme = themeToggle() ?: return
     MenuIconButton(theme.icon, theme.label, onClick = theme.toggle)
-}
-
-@Composable
-private fun FeaturedServerCard(modifier: Modifier, pingTick: Int, actions: MenuActions) {
-    val snapshot by FeaturedServers.state.collectAsState()
-    val server = MainMenuFeaturedServer.current(snapshot) ?: return
-    val campaign = server.featured ?: return
-    val data = remember(server.id, server.address) { MainMenuFeaturedServer.serverData(server) }
-
-    LaunchedEffect(data) { MainMenuServerPings.start(this, listOf(data)) }
-    @Suppress("UNUSED_EXPRESSION") pingTick
-
-    val catalogIcon = rememberRemoteImage(campaign.imageUrl ?: FeaturedServers.iconUrl(server.id))
-    //? if > 1.8.9 {
-    val favicon = rememberFavicon(data.iconBytes)
-    //?} else {
-    /*val favicon = rememberFavicon(data.icon)
-    *///?}
-
-    Column(
-        modifier = modifier
-            .width(300.dp)
-            .menuFrost(PolyTheme.current.modCardShape, MenuCardRadius, PolyTheme.current.modCardBackground, false)
-            .padding(14.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text("PARTNER SERVER", color = SocialTextSecondary, style = PolyTheme.current.typography.caption.copy(fontWeight = FontWeight.Medium, letterSpacing = 0.8.sp), maxLines = 1, overflow = TextOverflow.Ellipsis, softWrap = false)
-            Spacer(Modifier.weight(1f))
-            if (MainMenuFeaturedServer.isDismissible(server)) {
-                DismissButton { MainMenuFeaturedServer.dismiss(server) }
-            }
-        }
-        Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            CardThumbnail(catalogIcon ?: favicon)
-            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(campaign.title, style = PolyTheme.current.typography.body.copy(fontSize = 16.sp), maxLines = 1, overflow = TextOverflow.Ellipsis, softWrap = false)
-                Text(campaign.description, color = SocialTextSecondary, style = PolyTheme.current.typography.label.copy(fontWeight = FontWeight.Normal), maxLines = 2, overflow = TextOverflow.Ellipsis)
-            }
-        }
-        CallToActionButton(campaign.ctaLabel) { actions.connect(data) }
-    }
-}
-
-@Composable
-private fun CardThumbnail(image: ImageBitmap?) {
-    val modifier = Modifier.size(42.dp).clip(PolyTheme.shape(6.dp))
-    if (image != null) {
-        Image(
-            image,
-            contentDescription = null,
-            modifier = modifier,
-            contentScale = ContentScale.Crop,
-            filterQuality = FilterQuality.Medium,
-        )
-    } else {
-        RasterImage(ASSETS + "server.png", modifier, contentScale = ContentScale.Crop)
-    }
-}
-
-@Composable
-private fun DismissButton(onClick: () -> Unit) {
-    TextButton(
-        "Dismiss",
-        onClick,
-        style = ControlStyle.Ghost,
-        size = ControlSize.Compact,
-        trailing = { Icon(ASSETS + "x-close.svg", ButtonDefaults.contentColor(ControlStyle.Ghost), Modifier.size(11.dp)) },
-        labelStyle = PolyTheme.current.typography.caption,
-    )
-}
-
-@Composable
-private fun CallToActionButton(label: String, onClick: () -> Unit) {
-    TextButton(text = label, onClick = onClick, modifier = Modifier.fillMaxWidth().height(34.dp), style = ControlStyle.Primary, enabled = true)
 }
 
 @Composable

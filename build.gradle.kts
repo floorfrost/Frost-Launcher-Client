@@ -104,7 +104,7 @@ val flkProvidedModules = setOf(
 group = property("mod.group") as String
 val testerBuild = (optionalProperty("polyplus.tester") ?: System.getenv("POLYPLUS_TESTER"))?.trim().equals("true", ignoreCase = true)
 version = "${property("mod.version")}+${stonecutter.current.version}${if (testerBuild) "-tester" else ""}"
-base.archivesName = property("mod.id") as String
+base.archivesName = optionalProperty("mod.archives_name") ?: (property("mod.id") as String)
 val oneconfigVersion = property("deps.oneconfig") as String
 val polycomposeVersion = property("deps.polycompose") as String
 

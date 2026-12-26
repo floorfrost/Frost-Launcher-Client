@@ -1,6 +1,7 @@
 mod.name = "Frost Launcher Client"
 mod.id = "polyplus"
-mod.version = "2.7.17"
+mod.archives_name = "frostlauncherclient"
+mod.version = "2.7.18"
 mod.group = "org.polyfrost"
 
 deps.fabric_loader = "0.19.5"

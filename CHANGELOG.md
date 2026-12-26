@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.7.18] - 2026-12-26
+
+### Changed
+- Removed Partner Server cards from the Lobby top-left corner and Classic Main Menu so Partner Servers appear only inside Servers (Lobby Servers, Multiplayer list, and Launcher Servers tab)
+- Renamed built mod `.jar` archives from `polyplus-*.jar` to `frostlauncherclient-*.jar`
+
 ## [2.7.17] - 2026-12-26
 
 ### Changed

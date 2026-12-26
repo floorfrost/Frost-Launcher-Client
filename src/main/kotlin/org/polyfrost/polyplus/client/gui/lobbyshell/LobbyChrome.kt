@@ -317,7 +317,7 @@ private fun BoxScope.LobbyChrome(lobby: LobbyShell, screen: Screen, feed: LobbyF
         LobbyPage.Home -> {
             Box(Modifier.fillMaxSize().avatarTaps(lobby, notch))
             SceneTags(lobby, feed, root, notch)
-            LobbyCornerCard(lobby, Modifier.align(Alignment.TopStart).padding(start = LobbyLayout.Margin, top = LobbyLayout.Top))
+            LobbyCornerCard(Modifier.align(Alignment.TopStart).padding(start = LobbyLayout.Margin, top = LobbyLayout.Top))
         }
         LobbyPage.Wardrobe -> WardrobePage(onBack = { lobby.show(LobbyPage.Home) })
         LobbyPage.Multiplayer -> MultiplayerPage(lobby)
