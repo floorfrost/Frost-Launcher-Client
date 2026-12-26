@@ -1,18 +1,5 @@
 package org.polyfrost.polyplus.client.featured
 
-import org.polyfrost.polyplus.libs.ktor.client.request.get
-import org.polyfrost.polyplus.libs.ktor.client.statement.bodyAsText
-import net.fabricmc.loader.api.FabricLoader
-import org.apache.logging.log4j.LogManager
-import org.polyfrost.polyplus.PolyPlusConstants
-import org.polyfrost.polyplus.client.PolyPlusClient
-import org.polyfrost.polyplus.client.PolyPlusConfig
-import org.polyfrost.polyplus.privacy.PrivacyConsent
-import java.io.File
-import java.net.URLEncoder
-import java.nio.charset.StandardCharsets
-import java.security.SecureRandom
-import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -21,15 +8,190 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.longOrNull
+import net.fabricmc.loader.api.FabricLoader
+import org.apache.logging.log4j.LogManager
+import org.polyfrost.polyplus.client.PolyPlusClient
+import org.polyfrost.polyplus.client.PolyPlusConfig
+import org.polyfrost.polyplus.client.frost.FrostAuthService
+import org.polyfrost.polyplus.client.frost.FrostFirebaseConfig
+import org.polyfrost.polyplus.client.frost.FrostFirestoreRest
+import org.polyfrost.polyplus.libs.ktor.client.request.get
+import org.polyfrost.polyplus.libs.ktor.client.request.parameter
+import org.polyfrost.polyplus.libs.ktor.client.statement.bodyAsText
+import org.polyfrost.polyplus.libs.ktor.http.isSuccess
+import org.polyfrost.polyplus.privacy.LauncherEnvironment
+import org.polyfrost.polyplus.privacy.PrivacyConsent
+import java.io.File
+import java.net.URLEncoder
+import java.nio.charset.StandardCharsets
+import java.security.SecureRandom
+import java.util.concurrent.atomic.AtomicLong
+
+@Serializable
+data class PartnerServerItem(
+    val id: String = "",
+    val name: String = "",
+    val host: String = "",
+    val port: Int = 25565,
+    val enabled: Boolean = true,
+    val description: String = "",
+    val partnerBenefits: String = "",
+)
+
+@Serializable
+data class PartnerServersPayload(
+    val configured: Boolean = true,
+    val updatedAt: Long = 0L,
+    val servers: List<PartnerServerItem> = emptyList(),
+)
+
+object PartnerServersCodec {
+    private const val PARTNER_OUTLINE_ARGB = 0xFFF59E0B.toInt()
+    private const val DEFAULT_PARTNER_DESC =
+        "Official Frost Launcher Partner SMP · Join for a FREE Frost Title & exclusive visual effect!"
+
+    val DEFAULT_SERVERS: List<PartnerServerItem> = listOf(
+        PartnerServerItem(
+            id = "darksmp",
+            name = "Dark SMP",
+            host = "dark.mcwrite.net",
+            port = 20024,
+            enabled = true,
+            description = DEFAULT_PARTNER_DESC,
+            partnerBenefits = "Free Frost Title + exclusive visible effect",
+        ),
+    )
+
+    fun decodeLauncherJson(raw: String): PartnerServersPayload? = runCatching {
+        val obj = FrostFirebaseConfig.JSON.decodeFromString(JsonObject.serializer(), raw)
+        parseJsonObject(obj)
+    }.getOrNull()
+
+    fun decodeFirestoreDocument(raw: String): PartnerServersPayload? = runCatching {
+        val doc = FrostFirebaseConfig.JSON.decodeFromString(JsonObject.serializer(), raw)
+        val fields = doc["fields"] as? JsonObject ?: return@runCatching null
+        decodeFirestoreFields(fields)
+    }.getOrNull()
+
+    fun decodeFirestoreFields(fields: JsonObject): PartnerServersPayload? {
+        val serversArr = ((fields["servers"] as? JsonObject)?.get("arrayValue") as? JsonObject)?.get("values") as? JsonArray
+            ?: return null
+        val configured = FrostFirestoreRest.bool(fields, "configured") ?: true
+        val updatedAt = FrostFirestoreRest.long(fields, "updatedAt") ?: 0L
+        val items = serversArr.mapIndexedNotNull { idx, el ->
+            val itemFields = ((el as? JsonObject)?.get("mapValue") as? JsonObject)?.get("fields") as? JsonObject
+                ?: return@mapIndexedNotNull null
+            val name = FrostFirestoreRest.str(itemFields, "name")?.trim().orEmpty()
+            val rawHost = FrostFirestoreRest.str(itemFields, "host")?.trim().orEmpty()
+            val rawAddr = FrostFirestoreRest.str(itemFields, "address")?.trim().orEmpty()
+            val resolvedHost = rawHost.ifEmpty { rawAddr.substringBefore(':') }
+            val parsedPort = FrostFirestoreRest.long(itemFields, "port")?.toInt()
+                ?: rawAddr.substringAfter(':', "").toIntOrNull()
+                ?: 25565
+            if (name.isEmpty() || resolvedHost.isEmpty()) return@mapIndexedNotNull null
+            val enabled = FrostFirestoreRest.bool(itemFields, "enabled") ?: true
+            val id = FrostFirestoreRest.str(itemFields, "id")?.trim().orEmpty()
+                .ifEmpty { "partner-${idx + 1}-${resolvedHost.lowercase()}" }
+            val description = FrostFirestoreRest.str(itemFields, "description")?.trim().orEmpty()
+            val benefits = FrostFirestoreRest.str(itemFields, "partnerBenefits")?.trim().orEmpty()
+            PartnerServerItem(
+                id = id,
+                name = name,
+                host = resolvedHost,
+                port = parsedPort.takeIf { it in 1..65535 } ?: 25565,
+                enabled = enabled,
+                description = description,
+                partnerBenefits = benefits,
+            )
+        }
+        return PartnerServersPayload(configured = configured, updatedAt = updatedAt, servers = items)
+    }
+
+    private fun parseJsonObject(obj: JsonObject): PartnerServersPayload? {
+        val arr = obj["servers"] as? JsonArray ?: return null
+        val configured = obj["configured"]?.jsonPrimitive?.booleanOrNull ?: true
+        val updatedAt = obj["updatedAt"]?.jsonPrimitive?.longOrNull ?: 0L
+        val items = arr.mapIndexedNotNull { idx, element ->
+            val item = element as? JsonObject ?: return@mapIndexedNotNull null
+            val name = item["name"]?.jsonPrimitive?.content?.trim().orEmpty()
+            val rawHost = item["host"]?.jsonPrimitive?.content?.trim().orEmpty()
+            val rawAddr = item["address"]?.jsonPrimitive?.content?.trim().orEmpty()
+            val resolvedHost = rawHost.ifEmpty { rawAddr.substringBefore(':') }
+            val port = item["port"]?.jsonPrimitive?.intOrNull
+                ?: rawAddr.substringAfter(':', "").toIntOrNull()
+                ?: 25565
+            if (name.isEmpty() || resolvedHost.isEmpty()) return@mapIndexedNotNull null
+            val enabled = item["enabled"]?.jsonPrimitive?.booleanOrNull ?: true
+            val id = item["id"]?.jsonPrimitive?.content?.trim().orEmpty()
+                .ifEmpty { "partner-${idx + 1}-${resolvedHost.lowercase()}" }
+            val description = item["description"]?.jsonPrimitive?.content?.trim().orEmpty()
+            val benefits = item["partnerBenefits"]?.jsonPrimitive?.content?.trim().orEmpty()
+            PartnerServerItem(
+                id = id,
+                name = name,
+                host = resolvedHost,
+                port = port.takeIf { it in 1..65535 } ?: 25565,
+                enabled = enabled,
+                description = description,
+                partnerBenefits = benefits,
+            )
+        }
+        return PartnerServersPayload(configured = configured, updatedAt = updatedAt, servers = items)
+    }
+
+    fun formatAddress(host: String, port: Int): String {
+        val cleanHost = host.trim()
+        val hostPart = if (':' in cleanHost && !cleanHost.startsWith("[")) "[$cleanHost]" else cleanHost
+        return if (port in 1..65535 && port != 25565) "$hostPart:$port" else hostPart
+    }
+
+    fun toFeaturedServers(payload: PartnerServersPayload): List<FeaturedServer> {
+        val source = if (payload.configured) payload.servers else DEFAULT_SERVERS
+        return source
+            .filter { it.enabled && it.name.isNotBlank() && it.host.isNotBlank() }
+            .mapIndexed { idx, item ->
+                val cleanId = item.id.trim().ifEmpty { "partner-${idx + 1}" }
+                val cleanName = item.name.trim()
+                val address = formatAddress(item.host, item.port)
+                val desc = item.description.trim().ifEmpty { DEFAULT_PARTNER_DESC }
+                val campaign = FeaturedCampaign(
+                    campaignId = "partner-$cleanId",
+                    startsAtMillis = 0L,
+                    endsAtMillis = Long.MAX_VALUE,
+                    title = cleanName,
+                    description = desc,
+                    ctaLabel = "Join $cleanName",
+                    imageUrl = null,
+                    dismissibleInMainMenu = false,
+                    dismissibleInServerList = false,
+                )
+                FeaturedServer(
+                    id = cleanId,
+                    name = cleanName,
+                    address = address,
+                    outlineStyle = OutlineStyle.Solid(PARTNER_OUTLINE_ARGB),
+                    featured = campaign,
+                )
+            }
+    }
+}
 
 object FeaturedServers {
-    private const val PRODUCTION_URL = "https://data-v2.polyfrost.org/oneclient/servers.json"
-    private const val DEVELOPMENT_FILE_PROPERTY = "polyplus.featuredServers.file"
-    private const val MAX_CATALOG_BYTES = 1_048_576
+    private const val PARTNER_DOC_PATH = "ownerUpdates/partnerServers"
+    private const val PARTNER_RTDB_PATH = "ownerUpdates/partnerServers.json"
     private const val SPONSORED_ORDER_REVISION = 2
+    private const val LOCAL_POLL_INTERVAL_MS = 2_000L
+    private const val REMOTE_REFRESH_INTERVAL_MS = 60_000L
 
     private val logger = LogManager.getLogger("PolyPlus/FeaturedServers")
     private val lock = Any()
@@ -40,15 +202,22 @@ object FeaturedServers {
     @Volatile
     private var committed = FeaturedServersSnapshot()
     @Volatile
+    private var activePayload = PartnerServersPayload(configured = false, updatedAt = 0L, servers = PartnerServersCodec.DEFAULT_SERVERS)
+    @Volatile
     private var sponsoredOrderSeed: Long? = null
-    private var expiryJob: Job? = null
+    @Volatile
+    private var lastLocalStamp = ""
+    private var pollerJob: Job? = null
     private var refreshJob: Job? = null
 
     @JvmField
     val state: StateFlow<FeaturedServersSnapshot> = _state.asStateFlow()
 
-    private val cacheFile: File
+    private val legacyPolyfrostCacheFile: File
         get() = File(FabricLoader.getInstance().gameDir.toFile(), "polyplus/featured_servers_cache.json")
+
+    private val partnerCacheFile: File
+        get() = File(FrostFirebaseConfig.dataDir(), "partner_servers_cache.json")
 
     private val dismissalFile: File
         get() = File(FabricLoader.getInstance().gameDir.toFile(), "polyplus/featured_server_dismissals.json")
@@ -61,7 +230,11 @@ object FeaturedServers {
     @JvmStatic
     fun warmUp() {
         ensureLoaded()
-        if (allowed()) refresh()
+        startPoller()
+        if (allowed()) {
+            pollLocalHandoff()
+            refresh(force = false)
+        }
     }
 
     @JvmStatic
@@ -69,7 +242,6 @@ object FeaturedServers {
         ensureLoaded()
         if (!allowed()) {
             val snapshot = synchronized(lock) {
-                expiryJob?.cancel()
                 refreshJob?.cancel()
                 commitLocked(
                     emptyList(),
@@ -81,7 +253,8 @@ object FeaturedServers {
             publish(snapshot)
             return
         }
-        restoreCache()
+        restoreCacheAndDefaults()
+        pollLocalHandoff()
         refresh(force = true)
     }
 
@@ -89,10 +262,11 @@ object FeaturedServers {
     fun refresh(force: Boolean = false) {
         ensureLoaded()
         if (!allowed()) return
+        pollLocalHandoff()
         val now = System.currentTimeMillis()
         while (true) {
             val previous = lastAttemptMillis.get()
-            if (!FeaturedServerCachePolicy.shouldRefresh(previous, now, force)) return
+            if (!force && previous > 0L && now - previous < REMOTE_REFRESH_INTERVAL_MS) return
             if (lastAttemptMillis.compareAndSet(previous, now)) break
         }
         synchronized(lock) {
@@ -101,31 +275,73 @@ object FeaturedServers {
         }
     }
 
+    private fun startPoller() {
+        if (pollerJob?.isActive == true) return
+        pollerJob = PolyPlusClient.SCOPE.launch(Dispatchers.IO) {
+            var elapsedMs = 0L
+            while (isActive) {
+                delay(LOCAL_POLL_INTERVAL_MS)
+                if (!allowed()) continue
+                pollLocalHandoff()
+                elapsedMs += LOCAL_POLL_INTERVAL_MS
+                if (elapsedMs >= REMOTE_REFRESH_INTERVAL_MS) {
+                    elapsedMs = 0L
+                    refresh(force = false)
+                }
+            }
+        }
+    }
+
     private fun launchRefresh(): Job =
         PolyPlusClient.SCOPE.launch(Dispatchers.IO) {
             try {
-                val body = fetchCatalogBody()
-                require(body.toByteArray(Charsets.UTF_8).size <= MAX_CATALOG_BYTES) { "catalog exceeds 1 MiB" }
-                val decoded = FeaturedServerCatalogCodec.decode(body, PolyPlusConstants.MINECRAFT_VERSION)
-                decoded.warnings.forEach { logger.warn(it) }
-                val fetchedAt = System.currentTimeMillis()
-                val snapshot = synchronized(lock) {
-                    if (!allowed()) return@launch
-                    commitLocked(
-                        decoded.servers,
-                        FeaturedServerCachePolicy.expiresAt(fetchedAt),
-                        committed.mainMenuDismissedCampaignIds,
-                        committed.multiplayerDismissedCampaignIds,
-                    )
+                val remote = fetchRemotePartnerServers()
+                if (remote != null && allowed()) {
+                    applyPayload(remote, persist = true)
                 }
-                publish(snapshot)
-                persistCache(CacheEnvelope(fetchedAt, body))
             } catch (e: CancellationException) {
                 throw e
             } catch (error: Exception) {
-                logger.warn("Could not refresh featured servers; retaining valid cache", error)
+                logger.debug("Could not refresh partner servers; retaining active list", error)
             }
         }
+
+    private suspend fun fetchRemotePartnerServers(): PartnerServersPayload? {
+        val token = FrostAuthService.validToken()
+        if (!token.isNullOrBlank()) {
+            val fsDoc = FrostFirestoreRest.getDoc(PARTNER_DOC_PATH, token)
+            if (fsDoc != null) {
+                PartnerServersCodec.decodeFirestoreFields(fsDoc.fields)?.let { return it }
+            }
+        }
+
+        // Public Firestore REST fallback (matches ownerUpdates read rules)
+        val publicFsResp = runCatching {
+            PolyPlusClient.HTTP.get("${FrostFirebaseConfig.FIRESTORE_BASE}/$PARTNER_DOC_PATH") {
+                parameter("key", FrostFirebaseConfig.API_KEY)
+            }
+        }.getOrNull()
+        if (publicFsResp != null && publicFsResp.status.isSuccess()) {
+            val body = runCatching { publicFsResp.bodyAsText() }.getOrNull().orEmpty()
+            PartnerServersCodec.decodeFirestoreDocument(body)?.let { return it }
+        }
+
+        // RTDB fallback
+        val rtdbResp = runCatching {
+            PolyPlusClient.HTTP.get("${FrostFirebaseConfig.RTDB_BASE}/$PARTNER_RTDB_PATH") {
+                if (!token.isNullOrBlank()) {
+                    parameter("auth", token)
+                }
+            }
+        }.getOrNull()
+        if (rtdbResp != null && rtdbResp.status.isSuccess()) {
+            val body = runCatching { rtdbResp.bodyAsText() }.getOrNull().orEmpty()
+            if (body.isNotBlank() && body != "null") {
+                PartnerServersCodec.decodeLauncherJson(body)?.let { return it }
+            }
+        }
+        return null
+    }
 
     @JvmStatic
     fun dismissMainMenu(campaignId: String) {
@@ -206,7 +422,7 @@ object FeaturedServers {
     }
 
     @JvmStatic
-    fun iconUrl(serverId: String): String = iconUrl(endpoint(), serverId)
+    fun iconUrl(serverId: String): String? = null
 
     internal fun iconUrl(catalogUrl: String, serverId: String): String {
         val id = URLEncoder.encode(serverId, StandardCharsets.UTF_8).replace("+", "%20")
@@ -226,6 +442,9 @@ object FeaturedServers {
         if (loaded) return
         val initial = synchronized(lock) {
             if (loaded) return
+            runCatching {
+                if (legacyPolyfrostCacheFile.isFile) legacyPolyfrostCacheFile.delete()
+            }
             val dismissals = runCatching {
                 dismissalFile.takeIf(File::isFile)?.readText()?.let {
                     PolyPlusClient.JSON.decodeFromString(Dismissals.serializer(), it)
@@ -242,26 +461,92 @@ object FeaturedServers {
             first
         }
         publish(initial)
-        if (allowed()) restoreCache()
+        if (allowed()) {
+            restoreCacheAndDefaults()
+            pollLocalHandoff()
+        }
     }
 
-    private fun restoreCache() {
-        val envelope = runCatching {
-            cacheFile.takeIf(File::isFile)?.readText()?.let {
-                PolyPlusClient.JSON.decodeFromString(CacheEnvelope.serializer(), it)
+    private fun restoreCacheAndDefaults() {
+        val cached = runCatching {
+            partnerCacheFile.takeIf(File::isFile)?.readText()?.let(PartnerServersCodec::decodeLauncherJson)
+        }.getOrNull()
+        val initialPayload = cached ?: PartnerServersPayload(
+            configured = false,
+            updatedAt = 0L,
+            servers = PartnerServersCodec.DEFAULT_SERVERS,
+        )
+        applyPayload(initialPayload, persist = false)
+    }
+
+    private fun pollLocalHandoff() {
+        val envJson = (System.getProperty("frost.partnerServers.json") ?: System.getenv("FROST_PARTNER_SERVERS_JSON"))
+            ?.trim()
+            ?.takeIf { it.isNotEmpty() }
+
+        val candidates = candidateHandoffFiles()
+        val stamp = buildString {
+            candidates.forEach { file ->
+                if (file.isFile) append(file.absolutePath).append(':').append(file.lastModified()).append(';')
             }
-        }.getOrNull() ?: return
-        val expiresAt = FeaturedServerCachePolicy.expiresAt(envelope.fetchedAtMillis)
-        if (!FeaturedServerCachePolicy.isFresh(envelope.fetchedAtMillis, System.currentTimeMillis())) return
-        val decoded = runCatching { FeaturedServerCatalogCodec.decode(envelope.body, PolyPlusConstants.MINECRAFT_VERSION) }
-            .onFailure { logger.warn("Ignoring invalid featured-server cache", it) }
-            .getOrNull() ?: return
-        decoded.warnings.forEach { logger.warn(it) }
+            if (envJson != null) append("env:").append(envJson.hashCode())
+        }
+        if (stamp.isEmpty() || stamp == lastLocalStamp) return
+        lastLocalStamp = stamp
+
+        var newest: PartnerServersPayload? = envJson?.let(PartnerServersCodec::decodeLauncherJson)
+        for (file in candidates) {
+            if (!file.isFile) continue
+            val parsed = runCatching { PartnerServersCodec.decodeLauncherJson(file.readText()) }.getOrNull() ?: continue
+            if (newest == null || parsed.updatedAt > newest.updatedAt || (parsed.configured && !newest.configured)) {
+                newest = parsed
+            }
+        }
+        if (newest != null) {
+            applyPayload(newest, persist = true)
+        }
+    }
+
+    private fun candidateHandoffFiles(): List<File> {
+        val files = mutableListOf(
+            File(FrostFirebaseConfig.dataDir(), "frost_partner_servers.json"),
+            File("frost_partner_servers.json"),
+        )
+        val envFile = (System.getProperty("frost.partnerServers.file") ?: System.getenv("FROST_PARTNER_SERVERS_FILE"))
+            ?.trim()
+            ?.takeIf { it.isNotEmpty() }
+        if (envFile != null) {
+            files.add(0, File(envFile))
+        }
+        LauncherEnvironment.launcherDir?.let { files += File(it, "frost_partner_servers.json") }
+        System.getenv("APPDATA")?.takeIf { it.isNotBlank() }?.let { appData ->
+            files += File(appData, "Frost Launcher/frost_partner_servers.json")
+            files += File(appData, "xmcl/frost_partner_servers.json")
+        }
+        System.getProperty("user.home")?.takeIf { it.isNotBlank() }?.let { home ->
+            files += File(home, ".frost/frost_partner_servers.json")
+        }
+        return files.distinctBy { it.absolutePath }
+    }
+
+    private fun applyPayload(candidate: PartnerServersPayload, persist: Boolean) {
+        if (!allowed()) return
         val snapshot = synchronized(lock) {
-            if (!allowed()) return
+            val current = activePayload
+            val shouldAccept = when {
+                candidate.updatedAt > current.updatedAt -> true
+                candidate.updatedAt == current.updatedAt && candidate.configured && !current.configured -> true
+                !current.configured && !candidate.configured && committed.servers.isEmpty() -> true
+                candidate.updatedAt == current.updatedAt && candidate.servers != current.servers && candidate.configured -> true
+                else -> false
+            }
+            if (!shouldAccept) return
+            activePayload = candidate
+            if (persist) persistPartnerCache(candidate)
+            val mapped = PartnerServersCodec.toFeaturedServers(candidate)
             commitLocked(
-                decoded.servers,
-                expiresAt,
+                mapped,
+                Long.MAX_VALUE,
                 committed.mainMenuDismissedCampaignIds,
                 committed.multiplayerDismissedCampaignIds,
             )
@@ -288,33 +573,15 @@ object FeaturedServers {
             sponsoredOrderSeed,
         )
         committed = snapshot
-        expiryJob?.cancel()
-        val delayMillis = expiresAtMillis - System.currentTimeMillis()
-        if (servers.isNotEmpty() && delayMillis > 0) {
-            val expectedExpiry = expiresAtMillis
-            expiryJob = PolyPlusClient.SCOPE.launch {
-                delay(delayMillis)
-                val expired = synchronized(lock) {
-                    if (committed.expiresAtMillis != expectedExpiry) return@synchronized null
-                    commitLocked(
-                        emptyList(),
-                        0L,
-                        committed.mainMenuDismissedCampaignIds,
-                        committed.multiplayerDismissedCampaignIds,
-                    )
-                }
-                if (expired != null) publish(expired)
-            }
-        } else {
-            expiryJob = null
-        }
         return snapshot
     }
 
-    private fun persistCache(envelope: CacheEnvelope) = runCatching {
-        cacheFile.parentFile?.mkdirs()
-        cacheFile.writeText(PolyPlusClient.JSON.encodeToString(CacheEnvelope.serializer(), envelope))
-    }.onFailure { logger.warn("Could not persist featured-server cache", it) }
+    private fun persistPartnerCache(payload: PartnerServersPayload) = runCatching {
+        partnerCacheFile.parentFile?.mkdirs()
+        partnerCacheFile.writeText(
+            FrostFirebaseConfig.JSON.encodeToString(PartnerServersPayload.serializer(), payload),
+        )
+    }.onFailure { logger.warn("Could not persist partner-server cache", it) }
 
     private fun loadOrCreateOrderSeed(): Long {
         runCatching {
@@ -326,54 +593,16 @@ object FeaturedServers {
         runCatching {
             orderFile.parentFile?.mkdirs()
             orderFile.writeText(
-                PolyPlusClient.JSON.encodeToString(SponsoredOrder.serializer(), SponsoredOrder(seed, SPONSORED_ORDER_REVISION))
+                PolyPlusClient.JSON.encodeToString(SponsoredOrder.serializer(), SponsoredOrder(seed, SPONSORED_ORDER_REVISION)),
             )
-        }.onFailure { logger.warn("Could not persist sponsored-server order", it) }
+        }.onFailure { logger.warn("Could not persist partner-server order", it) }
         return seed
     }
 
     private fun persistDismissals(dismissals: Dismissals) = runCatching {
         dismissalFile.parentFile?.mkdirs()
         dismissalFile.writeText(PolyPlusClient.JSON.encodeToString(Dismissals.serializer(), dismissals))
-    }.onFailure { logger.warn("Could not persist featured-server dismissals", it) }
-
-    private fun endpoint(): String {
-        if (!FabricLoader.getInstance().isDevelopmentEnvironment) return PRODUCTION_URL
-        return System.getProperty("polyplus.featuredServers.url")?.takeIf(String::isNotBlank) ?: PRODUCTION_URL
-    }
-
-    private suspend fun fetchCatalogBody(): String {
-        developmentCatalogFile()?.let { file ->
-            logger.info("Loading development featured-server catalog from {}", file)
-            return file.readText()
-        }
-
-        val response = PolyPlusClient.HTTP.get(endpoint())
-        require(response.status.value in 200..299) { "HTTP ${response.status.value}" }
-        return response.bodyAsText()
-    }
-
-    private fun developmentCatalogFile(): File? {
-        if (!FabricLoader.getInstance().isDevelopmentEnvironment) return null
-        System.getProperty(DEVELOPMENT_FILE_PROPERTY)?.takeIf(String::isNotBlank)?.let { configuredPath ->
-            return File(configuredPath).also {
-                require(it.isFile) { "development featured-server catalog does not exist: $it" }
-            }
-        }
-
-        return generateSequence(FabricLoader.getInstance().gameDir.toFile(), File::getParentFile)
-            .take(6)
-            .mapNotNull { directory ->
-                directory.parentFile?.resolve("DataStorageV2/data/oneclient/servers.json")
-            }
-            .firstOrNull(File::isFile)
-    }
-
-    @Serializable
-    private data class CacheEnvelope(
-        @SerialName("fetched_at") val fetchedAtMillis: Long,
-        val body: String,
-    )
+    }.onFailure { logger.warn("Could not persist partner-server dismissals", it) }
 
     @Serializable
     private data class SponsoredOrder(val seed: Long, val revision: Int = 1)

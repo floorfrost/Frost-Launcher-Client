@@ -1,7 +1,7 @@
 {
-  "version": "2.7.16",
+  "version": "2.7.17",
   "repository": "floorfrost/Frost-Launcher-Client",
-  "tag": "v2.7.16",
+  "tag": "v2.7.17",
   "bundles": {
     "26.4": {
       "minecraft": "26.4",
@@ -9,10 +9,10 @@
       "fabricLoader": "0.20.1",
       "mods": [
         {
-          "fileName": "polyplus-2.7.16+26.4.jar",
-          "url": "https://github.com/floorfrost/Frost-Launcher-Client/releases/download/v2.7.16/polyplus-2.7.16%2B26.4.jar",
-          "sha1": "67316abc2a4b4abdf881fb83b52f0c6a74aa6a1d",
-          "size": 92871959
+          "fileName": "polyplus-2.7.17+26.4.jar",
+          "url": "https://github.com/floorfrost/Frost-Launcher-Client/releases/download/v2.7.17/polyplus-2.7.17%2B26.4.jar",
+          "sha1": "9b01a65239ee08a1b655f73fb4ef9e0ee50cba04",
+          "size": 92889679
         },
         {
           "fileName": "OneConfig-26.4-fabric-1.12.1.jar",
@@ -46,10 +46,10 @@
       "fabricLoader": "0.20.1",
       "mods": [
         {
-          "fileName": "polyplus-2.7.16+26.3.jar",
-          "url": "https://github.com/floorfrost/Frost-Launcher-Client/releases/download/v2.7.16/polyplus-2.7.16%2B26.3.jar",
-          "sha1": "683e9b172d47f827c5907a3ae4ecdf4c025b6127",
-          "size": 92941883
+          "fileName": "polyplus-2.7.17+26.3.jar",
+          "url": "https://github.com/floorfrost/Frost-Launcher-Client/releases/download/v2.7.17/polyplus-2.7.17%2B26.3.jar",
+          "sha1": "5c34f3a6784cc51592a98e1ed9b1ecc3cace0ed1",
+          "size": 92959600
         },
         {
           "fileName": "OneConfig-26.3-fabric-1.12.1.jar",
@@ -83,10 +83,10 @@
       "fabricLoader": "0.20.1",
       "mods": [
         {
-          "fileName": "polyplus-2.7.16+26.2.jar",
-          "url": "https://github.com/floorfrost/Frost-Launcher-Client/releases/download/v2.7.16/polyplus-2.7.16%2B26.2.jar",
-          "sha1": "ca356f1075ed4a04c421e7194c3a25cf05eb4d14",
-          "size": 92935363
+          "fileName": "polyplus-2.7.17+26.2.jar",
+          "url": "https://github.com/floorfrost/Frost-Launcher-Client/releases/download/v2.7.17/polyplus-2.7.17%2B26.2.jar",
+          "sha1": "7f0781e57ccbf31ae01f8dd1c75b0d44fbae962c",
+          "size": 92953080
         },
         {
           "fileName": "OneConfig-26.2-fabric-1.12.1.jar",
@@ -120,10 +120,10 @@
       "fabricLoader": "0.20.1",
       "mods": [
         {
-          "fileName": "polyplus-2.7.16+26.1.jar",
-          "url": "https://github.com/floorfrost/Frost-Launcher-Client/releases/download/v2.7.16/polyplus-2.7.16%2B26.1.jar",
-          "sha1": "43257c6323d52e0b13565261f862229f0349a150",
-          "size": 92924769
+          "fileName": "polyplus-2.7.17+26.1.jar",
+          "url": "https://github.com/floorfrost/Frost-Launcher-Client/releases/download/v2.7.17/polyplus-2.7.17%2B26.1.jar",
+          "sha1": "f0f54541a3fce5f31b52af80fc4ee0e34e3759ba",
+          "size": 92942487
         },
         {
           "fileName": "OneConfig-26.1-fabric-1.12.1.jar",
@@ -157,10 +157,10 @@
       "fabricLoader": "0.20.1",
       "mods": [
         {
-          "fileName": "polyplus-2.7.16+1.21.11.jar",
-          "url": "https://github.com/floorfrost/Frost-Launcher-Client/releases/download/v2.7.16/polyplus-2.7.16%2B1.21.11.jar",
-          "sha1": "e568d4eac3cb4608a1a53db10e65bd7869e48c6f",
-          "size": 93433734
+          "fileName": "polyplus-2.7.17+1.21.11.jar",
+          "url": "https://github.com/floorfrost/Frost-Launcher-Client/releases/download/v2.7.17/polyplus-2.7.17%2B1.21.11.jar",
+          "sha1": "b98e8a619870b5da9490cb6982e4ffe8bf3a519c",
+          "size": 93451712
         },
         {
           "fileName": "OneConfig-1.21.11-fabric-1.12.1.jar",
@@ -194,10 +194,10 @@
       "fabricLoader": "0.20.1",
       "mods": [
         {
-          "fileName": "polyplus-2.7.16+1.21.1.jar",
-          "url": "https://github.com/floorfrost/Frost-Launcher-Client/releases/download/v2.7.16/polyplus-2.7.16%2B1.21.1.jar",
-          "sha1": "2e28da274c6608ee9a0ff0f8e1ebbe8ffe9f9e80",
-          "size": 93382335
+          "fileName": "polyplus-2.7.17+1.21.1.jar",
+          "url": "https://github.com/floorfrost/Frost-Launcher-Client/releases/download/v2.7.17/polyplus-2.7.17%2B1.21.1.jar",
+          "sha1": "33998506c0e2c0cd88c9f0bf87a98d8fadcd33bf",
+          "size": 93400310
         },
         {
           "fileName": "OneConfig-1.21.1-fabric-1.12.1.jar",
@@ -232,10 +232,10 @@
       "requiredJavaMajor": 25,
       "mods": [
         {
-          "fileName": "polyplus-2.7.16+1.8.9.jar",
-          "url": "https://github.com/floorfrost/Frost-Launcher-Client/releases/download/v2.7.16/polyplus-2.7.16%2B1.8.9.jar",
-          "sha1": "3bdbfdf7760cc6ff7d8a9ea6dea0703556d652b3",
-          "size": 93062057
+          "fileName": "polyplus-2.7.17+1.8.9.jar",
+          "url": "https://github.com/floorfrost/Frost-Launcher-Client/releases/download/v2.7.17/polyplus-2.7.17%2B1.8.9.jar",
+          "sha1": "2373e0e6cc7706ecbef3869b73163103254175d0",
+          "size": 93080090
         },
         {
           "fileName": "OneConfig-1.8.9-ornithe-1.12.1.jar",

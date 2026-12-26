@@ -333,8 +333,8 @@ object PolyPlusConfig : Config("${PolyPlusConstants.ID}.json", "${PolyPlusConsta
 
     @JvmStatic
     @Switch(
-        title = "Sponsored Servers",
-        description = "Show sponsored servers on the main menu and in the server list.",
+        title = "Partner Servers",
+        description = "Show Frost Launcher partner servers on the main menu and in the server list.",
         category = "Multiplayer",
     )
     @Volatile

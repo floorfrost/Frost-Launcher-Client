@@ -112,7 +112,7 @@ private fun FeaturedLobbyCard(lobby: LobbyShell, modifier: Modifier) {
     ) {
         Column(Modifier.fillMaxWidth().padding(CardGutter), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(Modifier.fillMaxWidth().height(28.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("SPONSORED", Modifier.weight(1f), color = PolyTheme.current.mutedText, style = PolyTheme.current.typography.caption.copy(fontWeight = FontWeight.Medium, letterSpacing = 0.2.sp), maxLines = 1, softWrap = false)
+                Text("PARTNER SERVER", Modifier.weight(1f), color = PolyTheme.current.mutedText, style = PolyTheme.current.typography.caption.copy(fontWeight = FontWeight.Medium, letterSpacing = 0.2.sp), maxLines = 1, softWrap = false)
                 if (dismissible) {
                     IconButton(icon = SOCIAL_ASSETS + "x-close.svg", contentDescription = "Dismiss", onClick = { MainMenuFeaturedServer.dismiss(server) }, modifier = Modifier.size(28.dp), tooltipPlacement = TooltipPlacement.BelowStart)
                 }

@@ -767,6 +767,9 @@ private fun ServerText(entry: ServerEntry, revision: Int, pinned: Boolean) {
     Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(data.shownName, Modifier.weight(1f, fill = false), style = PolyTheme.current.typography.heading.copy(fontWeight = FontWeight.Medium), maxLines = 1, overflow = TextOverflow.Ellipsis, softWrap = false)
+            if (entry.kind == ServerKind.FEATURED || entry.kind == ServerKind.SPONSORED) {
+                Badge("PARTNER", tone = BadgeTone.Accent, style = BadgeStyle.Solid)
+            }
             if (pinned) PinnedMark()
         }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {

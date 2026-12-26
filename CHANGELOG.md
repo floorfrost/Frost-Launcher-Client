@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.7.17] - 2026-12-26
+
+### Changed
+- Replaced third-party Polyfrost `SPONSORED` servers with Frost Launcher Partner Servers across the Lobby Home card, Classic Main Menu card, Servers tab, Multiplayer list, and OneConfig (`Partner Servers`)
+- Seeded **Dark SMP** (`dark.mcwrite.net:20024`) as the default active partner server and synced live Partner Server updates from Frost Launcher (`frost_partner_servers.json` / env) and Cloud Firestore / RTDB (`ownerUpdates/partnerServers`)
+
 ## [2.7.16] - 2026-12-26
 
 ### Fixed

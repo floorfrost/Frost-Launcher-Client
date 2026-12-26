@@ -4,7 +4,7 @@
   "polyplus.mainmenu.oneClientUnavailable": "The Frost Classic Menu couldn't start. Restart the game to try again; the reason is in latest.log.",
   "polyplus.mainmenu.hideInterface": "Hide interface",
   "polyplus.mainmenu.interfaceHidden": "Interface hidden. Press Escape to show it.",
-  "polyplus.featured.sponsored": "Sponsored",
+  "polyplus.featured.sponsored": "Partner Servers",
   "polyplus.featured.restore": "Restore",
   "polyplus.reconnect": "Reconnect",
   "polyplus.serverFolder": "Folder",

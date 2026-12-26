@@ -23,6 +23,7 @@ import kotlinx.serialization.json.put
 import org.apache.logging.log4j.LogManager
 import org.polyfrost.polyplus.client.PolyPlusClient
 import org.polyfrost.polyplus.client.cosmetics.colors.writeAtomically
+import org.polyfrost.polyplus.client.featured.FeaturedServers
 import org.polyfrost.polyplus.client.social.SocialOverlay
 import org.polyfrost.polyplus.client.utils.ClientPlatform
 import org.polyfrost.polyplus.client.utils.runSuspendCatching
@@ -103,6 +104,7 @@ object FrostAuthService {
                 syncProfileAndPresence(active)
                 FrostCosmeticsService.onSignedIn()
                 FrostSocialService.onSignedIn()
+                FeaturedServers.refresh(force = true)
             } finally {
                 initializing = false
             }
@@ -171,6 +173,7 @@ object FrostAuthService {
             syncProfileAndPresence(next)
             FrostCosmeticsService.onSignedIn()
             FrostSocialService.onSignedIn()
+            FeaturedServers.refresh(force = true)
             Result.success(next)
         } catch (t: Throwable) {
             val msg = t.message ?: "Could not sign in to Frost."
@@ -239,6 +242,7 @@ object FrostAuthService {
             syncProfileAndPresence(next)
             FrostCosmeticsService.onSignedIn()
             FrostSocialService.onSignedIn()
+            FeaturedServers.refresh(force = true)
             Result.success(next)
         } catch (t: Throwable) {
             val msg = t.message ?: "Could not create Frost account."

@@ -183,6 +183,7 @@ internal class LobbyServers(private val minecraft: Minecraft) {
 
     fun refresh() {
         close()
+        FeaturedServers.refresh(force = true)
         open()
     }
 
@@ -465,7 +466,7 @@ internal class LobbyServers(private val minecraft: Minecraft) {
     companion object {
         const val QUICK_ROWS = 3
         private const val MORE_SERVERS = "More servers"
-        private const val SPONSORED = "Sponsored"
+        private const val SPONSORED = "Partner Servers"
         private val PING_DISPATCHER = Dispatchers.IO.limitedParallelism(5)
         private val SAVED_INDICES = WeakHashMap<ServerData, Int>()
 

@@ -12,6 +12,8 @@ import org.polyfrost.polyplus.client.featured.FeaturedServers
 import org.polyfrost.polyplus.client.featured.FeaturedServersSnapshot
 import org.polyfrost.polyplus.client.featured.MainMenuFeaturedServer
 import org.polyfrost.polyplus.client.featured.OutlineStyle
+import org.polyfrost.polyplus.client.featured.PartnerServersCodec
+import org.polyfrost.polyplus.client.featured.PartnerServersPayload
 import org.polyfrost.polyplus.client.featured.normalizeServerAddress
 import java.time.Instant
 import kotlinx.serialization.json.JsonNull
@@ -202,5 +204,65 @@ class FeaturedServerCatalogTest {
         assertFalse(FeaturedServerCachePolicy.shouldRefresh(fetchedAt, fetchedAt + 1_000L, false))
         assertTrue(FeaturedServerCachePolicy.shouldRefresh(fetchedAt, fetchedAt + FeaturedServerCachePolicy.REFRESH_INTERVAL_MILLIS, false))
         assertTrue(FeaturedServerCachePolicy.shouldRefresh(fetchedAt, fetchedAt + 1L, true))
+    }
+
+    @Test
+    fun `decodes default and custom partner server payloads from launcher and firestore`() {
+        val defaultPayload = PartnerServersPayload(
+            configured = false,
+            updatedAt = 0L,
+            servers = PartnerServersCodec.DEFAULT_SERVERS,
+        )
+        val defaultMapped = PartnerServersCodec.toFeaturedServers(defaultPayload)
+        assertEquals(1, defaultMapped.size)
+        assertEquals("Dark SMP", defaultMapped[0].name)
+        assertEquals("dark.mcwrite.net:20024", defaultMapped[0].address)
+        assertEquals(null, FeaturedServers.iconUrl("darksmp"))
+
+        val launcherJson = """
+            {
+              "configured": true,
+              "updatedAt": 1700000000000,
+              "servers": [
+                {"id": "darksmp", "name": "Dark SMP", "host": "dark.mcwrite.net", "port": 20024, "enabled": true},
+                {"id": "paused", "name": "Paused SMP", "host": "paused.example.net", "port": 25565, "enabled": false}
+              ]
+            }
+        """.trimIndent()
+        val decodedLauncher = PartnerServersCodec.decodeLauncherJson(launcherJson)!!
+        val activeFromLauncher = PartnerServersCodec.toFeaturedServers(decodedLauncher)
+        assertEquals(1, activeFromLauncher.size)
+        assertEquals("dark.mcwrite.net:20024", activeFromLauncher[0].address)
+
+        val firestoreDocJson = """
+            {
+              "fields": {
+                "configured": {"booleanValue": true},
+                "updatedAt": {"integerValue": "1700000005000"},
+                "servers": {
+                  "arrayValue": {
+                    "values": [
+                      {
+                        "mapValue": {
+                          "fields": {
+                            "id": {"stringValue": "darksmp"},
+                            "name": {"stringValue": "Dark SMP"},
+                            "host": {"stringValue": "dark.mcwrite.net"},
+                            "port": {"integerValue": "20024"},
+                            "enabled": {"booleanValue": true}
+                          }
+                        }
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+        """.trimIndent()
+        val decodedFirestore = PartnerServersCodec.decodeFirestoreDocument(firestoreDocJson)!!
+        assertEquals(1700000005000L, decodedFirestore.updatedAt)
+        val activeFromFirestore = PartnerServersCodec.toFeaturedServers(decodedFirestore)
+        assertEquals("Dark SMP", activeFromFirestore[0].name)
+        assertEquals("dark.mcwrite.net:20024", activeFromFirestore[0].address)
     }
 }
