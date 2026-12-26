@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.7.15] - 2026-12-26
+
+### Changed
+- Migrated in-game friends, online presence, friend requests, and chat messages to Cloud Firestore so Launcher and Client stay in sync with zero RTDB sockets for chat
+- Replaced rolling 24h DM retention with daily 12:00 AM IST (+05:30) chat cleanup across Firestore storage and added a live countdown timer in chat views
+
 ### Added
 - The Marketplace and Wardrobe show featured cosmetics
 

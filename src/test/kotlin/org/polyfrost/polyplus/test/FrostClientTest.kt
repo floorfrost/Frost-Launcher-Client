@@ -1,13 +1,17 @@
 package org.polyfrost.polyplus.test
 
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.buildJsonObject
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import org.polyfrost.polyplus.client.frost.FirestoreDocument
 import org.polyfrost.polyplus.client.frost.FrostAuthService
+import org.polyfrost.polyplus.client.frost.FrostChatRetention
 import org.polyfrost.polyplus.client.frost.FrostFirebaseConfig
+import org.polyfrost.polyplus.client.frost.FrostFirestoreRest
 import org.polyfrost.polyplus.client.frost.FrostSocialService
 import org.polyfrost.polyplus.client.gui.news.NewsFeed
 
@@ -106,24 +110,50 @@ class FrostClientTest {
     }
 
     @Test
-    fun `frost messages auto-expire after 24 hours`() {
-        val now = 1_800_000_000_000L
-        val ttl = FrostSocialService.MESSAGE_TTL_MS
+    fun `frost messages auto-expire strictly at 12 AM IST daily boundary and format countdown`() {
+        // 2026-12-25T18:30:00Z == 2026-12-26 00:00:00 IST
+        val dec26MidnightIst = 1798223400000L
+        val dec26Morning1030Ist = dec26MidnightIst + 10L * 3600L * 1000L + 30L * 60L * 1000L
+        assertEquals(dec26MidnightIst, FrostChatRetention.latestIstMidnightEpochMs(dec26Morning1030Ist))
+        assertEquals(dec26MidnightIst + FrostChatRetention.ONE_DAY_MS, FrostChatRetention.nextIstMidnightEpochMs(dec26Morning1030Ist))
+        assertEquals("13h 30m 00s", FrostChatRetention.formatCountdownRemaining(dec26Morning1030Ist))
+
         val raw = """
             {
-              "m_exact_24h": { "sender": "uid_a", "content": "old exact", "sentAt": ${now - ttl} },
-              "m_older": { "sender": "uid_a", "content": "very old", "sentAt": ${now - ttl - 60_000L} },
-              "m_fresh": { "sender": "uid_b", "content": "recent", "sentAt": ${now - ttl + 1_000L} },
-              "m_just_now": { "sender": "uid_b", "content": "new", "sentAt": ${now - 5_000L} }
+              "m_before_midnight": { "sender": "uid_a", "content": "yesterday", "sentAt": ${dec26MidnightIst - 1_000L} },
+              "m_older": { "sender": "uid_a", "content": "very old", "sentAt": ${dec26MidnightIst - 60_000L} },
+              "m_exact_midnight": { "sender": "uid_b", "content": "midnight exact", "sentAt": $dec26MidnightIst },
+              "m_today": { "sender": "uid_b", "content": "today", "sentAt": ${dec26MidnightIst + 60_000L} }
             }
         """.trimIndent()
         val obj = FrostFirebaseConfig.JSON.decodeFromString(JsonObject.serializer(), raw)
 
-        val expired = FrostSocialService.expiredMessageKeys(obj, nowMs = now)
-        assertEquals(setOf("m_exact_24h", "m_older"), expired.toSet())
+        val expired = FrostSocialService.expiredMessageKeys(obj, nowMs = dec26Morning1030Ist)
+        assertEquals(setOf("m_before_midnight", "m_older"), expired.toSet())
 
-        val active = FrostSocialService.parseMessagesObject(42, obj, nowMs = now)
-        assertEquals(listOf("recent", "new"), active.map { it.content })
+        val active = FrostSocialService.parseMessagesObject(42, obj, nowMs = dec26Morning1030Ist)
+        assertEquals(listOf("midnight exact", "today"), active.map { it.content })
+
+        val fsDocs = listOf(
+            FirestoreDocument(
+                "fs_old",
+                buildJsonObject {
+                    put("sender", FrostFirestoreRest.fsString("uid_a"))
+                    put("content", FrostFirestoreRest.fsString("old fs"))
+                    put("sentAt", FrostFirestoreRest.fsLong(dec26MidnightIst - 5_000L))
+                },
+            ),
+            FirestoreDocument(
+                "fs_new",
+                buildJsonObject {
+                    put("sender", FrostFirestoreRest.fsString("uid_b"))
+                    put("content", FrostFirestoreRest.fsString("today fs"))
+                    put("sentAt", FrostFirestoreRest.fsLong(dec26MidnightIst + 5_000L))
+                },
+            ),
+        )
+        assertEquals(listOf("fs_old"), FrostSocialService.expiredFirestoreDocIds(fsDocs, dec26Morning1030Ist))
+        assertEquals(listOf("today fs"), FrostSocialService.parseFirestoreMessages(42, fsDocs, dec26Morning1030Ist).map { it.content })
     }
 
     @Test

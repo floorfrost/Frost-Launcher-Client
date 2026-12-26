@@ -384,6 +384,11 @@ object GroupsRepository {
         return FrostSocialService.isMessageExpired(sentAtMs, nowMs)
     }
 
+    fun onDailyIstReset(nowMs: Long = System.currentTimeMillis()) {
+        pruneExpiredLocalMessages(nowMs)
+        syncGroups()
+    }
+
     private fun pruneExpiredLocalMessages(nowMs: Long = System.currentTimeMillis()) {
         for (flow in messagesByGroup.values) {
             val current = flow.value

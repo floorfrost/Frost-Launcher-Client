@@ -5,27 +5,44 @@ package org.polyfrost.polyplus.client.gui.lobbysocial
 import androidx.compose.ui.text.style.TextOverflow
 import org.polyfrost.polyplus.client.gui.KitDangerColor
 import org.polyfrost.design.ui.ExperimentalDesignUiApi
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.delay
 import org.polyfrost.design.ui.components.AnchoredPopupButton
 import org.polyfrost.design.ui.components.EscapeCloses
+import org.polyfrost.design.ui.components.Icon
 import org.polyfrost.design.ui.components.MenuAction
 import org.polyfrost.design.ui.components.MenuList
 import org.polyfrost.design.ui.components.Text
+import org.polyfrost.polyplus.client.frost.FrostChatRetention
+import org.polyfrost.polyplus.client.gui.SocialBorderColor
+import org.polyfrost.polyplus.client.gui.SocialBorderWidth
+import org.polyfrost.polyplus.client.gui.SocialControlBackground
+import org.polyfrost.polyplus.client.gui.SocialFieldShape
+import org.polyfrost.polyplus.client.gui.SocialTextSecondary
 import org.polyfrost.polyplus.client.gui.lobbyshell.LobbyUserTheme
 import org.polyfrost.polyplus.client.gui.MessageComposer
 import org.polyfrost.polyplus.client.gui.MessageTimeline
@@ -82,9 +99,50 @@ internal fun ColumnScope.ConversationBody(
     val banners = invites.filter { it.sender in group.members && it.id !in inline && it.status == INVITE_PENDING }
     val cooldown = cooldownReason(thread.id)
     if (false && LocalSocialLook.current.inviteBanner) banners.forEach { WorldInviteBanner(it) }
+    DailyIstResetBanner(LocalSocialLook.current.paneEdge)
     MessageTimeline(Modifier.weight(1f), messages, ChatIdentity.selfId(), thread.id, invites, thread.group)
     key(thread.id) {
         MessageComposer(placeholder, offlineReason ?: cooldown, conversation::send)
+    }
+}
+
+@Composable
+private fun DailyIstResetBanner(horizontalPadding: Dp) {
+    var countdown by remember { mutableStateOf(FrostChatRetention.formatCountdownRemaining()) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            countdown = FrostChatRetention.formatCountdownRemaining()
+            delay(1_000L)
+        }
+    }
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = horizontalPadding, vertical = 6.dp)
+            .clip(SocialFieldShape)
+            .background(SocialControlBackground.copy(alpha = 0.72f))
+            .border(SocialBorderWidth, SocialBorderColor, SocialFieldShape)
+            .padding(horizontal = 10.dp, vertical = 5.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Icon("clock", null, Modifier.size(12.dp), SocialTextSecondary)
+        Text(
+            "Chats clear daily at ${FrostChatRetention.CHAT_RESET_TIME_LABEL}",
+            color = SocialTextSecondary,
+            style = PolyTheme.current.typography.caption,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            softWrap = false,
+        )
+        Spacer(Modifier.weight(1f))
+        Text(
+            countdown,
+            color = PolyTheme.accent,
+            style = PolyTheme.current.typography.caption,
+            maxLines = 1,
+            softWrap = false,
+        )
     }
 }
 
