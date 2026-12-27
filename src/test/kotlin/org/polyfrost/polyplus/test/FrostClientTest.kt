@@ -1,8 +1,13 @@
 package org.polyfrost.polyplus.test
 
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.add
+import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonObject
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -14,6 +19,7 @@ import org.polyfrost.polyplus.client.frost.FrostFirebaseConfig
 import org.polyfrost.polyplus.client.frost.FrostFirestoreRest
 import org.polyfrost.polyplus.client.frost.FrostSocialService
 import org.polyfrost.polyplus.client.gui.news.NewsFeed
+import org.polyfrost.polyplus.client.network.http.responses.GroupKind
 
 class FrostClientTest {
     @Test
@@ -234,5 +240,130 @@ class FrostClientTest {
         assertEquals("ref_xyz", parsed?.refreshToken)
         assertEquals(1799999999000L, parsed?.expiresAtMs)
         assertNull(FrostAuthService.parseSessionJson("""{"uid":""}"""))
+    }
+
+    @Test
+    fun `rtdb members parser handles map array and dm key fallback`() {
+        val mapMeta = buildJsonObject {
+            putJsonObject("members") {
+                put("uidA", true)
+                put("uidB", false)
+                put("uidC", true)
+            }
+        }
+        assertEquals(
+            listOf("uidA", "uidC"),
+            FrostSocialService.parseMembersFromMeta("dm__uidA__uidC", mapMeta),
+        )
+
+        val arrayMeta = buildJsonObject {
+            put(
+                "members",
+                buildJsonArray {
+                    add("uidX")
+                    add("uidY")
+                    add("uidX")
+                },
+            )
+        }
+        assertEquals(
+            listOf("uidX", "uidY"),
+            FrostSocialService.parseMembersFromMeta("grp_123", arrayMeta),
+        )
+
+        val emptyMeta = buildJsonObject {}
+        assertEquals(
+            listOf("alice", "bob"),
+            FrostSocialService.parseMembersFromMeta("dm__alice__bob", emptyMeta),
+        )
+    }
+
+    @Test
+    fun `rtdb chat meta summary tracks unread state and ist expiration`() {
+        val nowMs = 1_700_000_000_000L
+        val lastAtMs = nowMs - 1_000L
+        val olderReadMs = nowMs - 5_000L
+        val twoDaysAgoMs = nowMs - 172_800_000L
+
+        val unreadMeta = buildJsonObject {
+            put("kind", "dm")
+            putJsonObject("members") {
+                put("me", true)
+                put("friend", true)
+            }
+            putJsonObject("lastMessage") {
+                put("content", "Hello from launcher")
+                put("sender", "friend")
+                put("sentAt", lastAtMs)
+            }
+            putJsonObject("readAt") {
+                put("me", olderReadMs)
+            }
+        }
+        val unreadSummary = FrostSocialService.parseChatMetaSummary(
+            chatKey = "dm__friend__me",
+            obj = unreadMeta,
+            selfUid = "me",
+            nowMs = nowMs,
+        )
+        assertEquals(GroupKind.Dm, unreadSummary.kind)
+        assertEquals(listOf("me", "friend"), unreadSummary.members)
+        assertEquals("Hello from launcher", unreadSummary.lastMessage?.content)
+        assertEquals("friend", unreadSummary.lastMessage?.sender)
+        assertTrue(unreadSummary.unread)
+
+        val readByMeMeta = buildJsonObject {
+            put("kind", "dm")
+            putJsonObject("lastMessage") {
+                put("content", "Seen message")
+                put("sender", "friend")
+                put("sentAt", lastAtMs)
+            }
+            putJsonObject("readAt") {
+                put("me", nowMs)
+            }
+        }
+        assertFalse(
+            FrostSocialService.parseChatMetaSummary(
+                chatKey = "dm__friend__me",
+                obj = readByMeMeta,
+                selfUid = "me",
+                nowMs = nowMs,
+            ).unread,
+        )
+
+        val sentByMeMeta = buildJsonObject {
+            put("kind", "dm")
+            putJsonObject("lastMessage") {
+                put("content", "Outgoing")
+                put("sender", "me")
+                put("sentAt", lastAtMs)
+            }
+        }
+        assertFalse(
+            FrostSocialService.parseChatMetaSummary(
+                chatKey = "dm__friend__me",
+                obj = sentByMeMeta,
+                selfUid = "me",
+                nowMs = nowMs,
+            ).unread,
+        )
+
+        val expiredMeta = buildJsonObject {
+            put("kind", "dm")
+            putJsonObject("lastMessage") {
+                put("content", "Yesterday chat")
+                put("sender", "friend")
+                put("sentAt", twoDaysAgoMs)
+            }
+        }
+        val expiredSummary = FrostSocialService.parseChatMetaSummary(
+            chatKey = "dm__friend__me",
+            obj = expiredMeta,
+            selfUid = "me",
+            nowMs = nowMs,
+        )
+        assertNull(expiredSummary.lastMessage)
+        assertFalse(expiredSummary.unread)
     }
 }

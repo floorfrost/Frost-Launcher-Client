@@ -170,12 +170,6 @@ internal fun MessageTimeline(
     incomingInvites: List<SessionInvite>,
     isGroup: Boolean,
 ) {
-    if (messages.isEmpty()) {
-        Box(modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-            Text("No messages yet. Say hello!", color = SocialTextSecondary, style = PolyTheme.current.typography.label.copy(fontWeight = FontWeight.Normal))
-        }
-        return
-    }
     val scrollState = remember(conversationId) { ScrollState(0) }
     var pinned by remember(conversationId) { mutableStateOf(true) }
     val bottomSlop = with(LocalDensity.current) { TimelineBottomSlop.roundToPx() }
@@ -191,7 +185,13 @@ internal fun MessageTimeline(
             scrollState.scrollTo(maxScroll)
         }
     }
-    ConversationReadEffect(conversationId, messages, pinned)
+    ConversationReadEffect(conversationId, messages, atLatest = messages.isEmpty() || pinned)
+    if (messages.isEmpty()) {
+        Box(modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+            Text("No messages yet. Say hello!", color = SocialTextSecondary, style = PolyTheme.current.typography.label.copy(fontWeight = FontWeight.Normal))
+        }
+        return
+    }
     val flat = LocalSocialLook.current.timeline == SocialTimeline.Rows
     ScrollContainer(scrollState, modifier.fillMaxWidth(), scrollbar = false) {
         Column(Modifier.fillMaxWidth().padding(horizontal = if (flat) 24.dp else 16.dp, vertical = if (flat) 16.dp else 10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {

@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.7.21] - 2026-12-27
+
+### Fixed
+- Switched in-game Social, friends, online presence, friend requests, and DM delivery from Cloud Firestore (which hit `429 Quota exceeded`) to Firebase RTDB REST in `FrostSocialService` and `FrostAuthService`, with error propagation instead of silent list wipes
+- Fixed empty-chat conversations never registering `conversationShown` in `SocialConversation` and enabled startup fresh-DM notifications, overlay tab notifications, and in-game chat notifications in `GroupsRepository`
+
 ## [2.7.20] - 2026-12-26
 
 ### Fixed

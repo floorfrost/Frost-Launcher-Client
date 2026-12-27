@@ -1,5 +1,6 @@
 package org.polyfrost.polyplus.client.social
 
+import net.minecraft.client.Minecraft
 import org.apache.logging.log4j.LogManager
 import org.polyfrost.oneconfig.api.event.v1.eventHandler
 import org.polyfrost.oneconfig.api.notifications.v1.Notification
@@ -9,6 +10,13 @@ import org.polyfrost.polyplus.client.PolyPlusClient
 import org.polyfrost.polyplus.client.emoji.EmojiRegistry
 import org.polyfrost.polyplus.client.frost.FrostSocialService
 import org.polyfrost.polyplus.client.gui.SOCIAL_ASSETS
+import org.polyfrost.polyplus.client.gui.SocialNotices
+//? if > 1.8.9 {
+import net.minecraft.ChatFormatting
+import net.minecraft.network.chat.Component
+//?} else {
+/*import net.minecraft.text.LiteralText
+*///?}
 import org.polyfrost.polyplus.client.network.http.CursorPage
 import org.polyfrost.polyplus.client.network.http.responses.GroupKind
 import org.polyfrost.polyplus.client.network.http.responses.GroupLastMessage
@@ -56,6 +64,7 @@ object GroupsRepository {
     private val pendingIdCounter = AtomicLong(0)
 
     private const val MAX_TRACKED_TOASTS = 50
+    private const val INITIAL_NOTIFY_WINDOW_MS = 120_000L
 
     private val shownConversations = ViewCounts()
     private val readingConversations = ViewCounts()
@@ -113,6 +122,7 @@ object GroupsRepository {
 
     private fun handleGroupSyncDeltas(items: List<GroupSummary>, ticket: Long) {
         pruneExpiredLocalMessages()
+        val nowMs = System.currentTimeMillis()
         val selfId = ChatIdentity.selfId()
         val notifyReady = initialSyncCompleted
         for (group in items) {
@@ -126,8 +136,10 @@ object GroupsRepository {
             }
 
             val unreadVisible = group.unread && ticket > (readFence[group.id] ?: 0L)
+            val sentEpochMs = last?.sentAt?.let { runCatching { Instant.parse(it).toEpochMilli() }.getOrNull() } ?: 0L
+            val freshInitialUnread = !notifyReady && sentEpochMs > 0L && (nowMs - sentEpochMs) in 0L..INITIAL_NOTIFY_WINDOW_MS
             if (
-                notifyReady &&
+                (notifyReady || freshInitialUnread) &&
                 unreadVisible &&
                 last != null &&
                 last.sender != selfId &&
@@ -431,7 +443,7 @@ object GroupsRepository {
     }
 
     private fun notifyMessageReceived(groupId: Int, messageId: Long, sender: String, content: String) {
-        if (groupId in shownConversations || SocialOverlay.isShowing()) return
+        if (groupId in readingConversations) return
         val selfId = ChatIdentity.selfId()
         if (sender == selfId) return
         if (!NotificationDedup.shouldNotify("group_message:$messageId")) return
@@ -441,11 +453,51 @@ object GroupsRepository {
         // the toast font has no emoji glyphs, so raw unicode emoji would draw as nothing
         val text = EmojiRegistry.toShortcodes(content, always = true)
         val preview = if (text.length > 80) text.take(77) + "..." else text
-        val notice = Notifications.send(title(PlayerNamesRepository.nameOr(sender)), preview, iconName = SOCIAL_ASSETS + "message-chat-circle.svg")
+        val initialSender = PlayerNamesRepository.nameOr(sender)
+
+        postInGameChat(initialSender, groupName, preview)
+
+        if (SocialOverlay.isShowing()) {
+            if (groupId !in shownConversations) {
+                SocialNotices.emit("${title(initialSender)}: $preview")
+            }
+            return
+        }
+
+        val notice = Notifications.send(title(initialSender), preview, iconName = SOCIAL_ASSETS + "message-chat-circle.svg")
         PlayerNamesRepository.whenResolved(sender) { notice.update(title = title(it)) }
         val toasts = messageToasts.computeIfAbsent(groupId) { CopyOnWriteArrayList() }
         toasts.add(notice)
         while (toasts.size > MAX_TRACKED_TOASTS) toasts.removeAt(0)
+    }
+
+    private fun postInGameChat(senderName: String, groupName: String?, preview: String) {
+        runCatching {
+            val mc = Minecraft.getInstance()
+            //? if > 1.8.9 {
+            if (mc.level == null) return
+            //?} else {
+            /*if (mc.world == null) return
+            *///?}
+            mc.execute {
+                val prefix = groupName?.let { "[$it] $senderName" } ?: senderName
+                //? if > 1.8.9 {
+                val line = Component.literal("[Frost] ")
+                    .withStyle(ChatFormatting.AQUA)
+                    .append(Component.literal("$prefix: ").withStyle(ChatFormatting.YELLOW))
+                    .append(Component.literal(preview).withStyle(ChatFormatting.WHITE))
+                //?} else {
+                /*val line = LiteralText("\u00A7b[Frost] \u00A7e$prefix: \u00A7f$preview")
+                *///?}
+                //? if >= 26.2 {
+                mc.gui.hud.chat.addClientSystemMessage(line)
+                //?} else if >= 26.1 {
+                /*mc.gui.chat.addClientSystemMessage(line)
+                *///?} else {
+                /*mc.gui.chat.addMessage(line)
+                *///?}
+            }
+        }
     }
 
     private fun onMessageEdited(packet: ClientboundPacket.GroupMessageEdited) {
