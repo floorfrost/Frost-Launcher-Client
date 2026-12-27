@@ -129,6 +129,16 @@ object PolyPlusRecentServers {
     }
 
     @Synchronized
+    fun removeRecent(ip: String?) {
+        val address = ip?.trim().orEmpty()
+        if (address.isEmpty()) return
+        ensureLoaded()
+        val removed = recents.removeAll { it.ip.equals(address, ignoreCase = true) }
+        val removedPin = pins.removeAll { !it.isRealm && it.ip.equals(address, ignoreCase = true) }
+        if (removed || removedPin) persist()
+    }
+
+    @Synchronized
     fun pinned(): List<RecentServer> {
         ensureLoaded()
         return pins.toList()

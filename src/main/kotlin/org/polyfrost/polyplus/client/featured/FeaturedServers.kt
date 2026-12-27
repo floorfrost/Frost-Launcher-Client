@@ -26,8 +26,9 @@ import org.polyfrost.polyplus.client.frost.FrostAuthService
 import org.polyfrost.polyplus.client.frost.FrostFirebaseConfig
 import org.polyfrost.polyplus.client.frost.FrostFirestoreRest
 import org.polyfrost.polyplus.libs.ktor.client.request.get
-import org.polyfrost.polyplus.libs.ktor.client.request.parameter
+import org.polyfrost.polyplus.libs.ktor.client.request.header
 import org.polyfrost.polyplus.libs.ktor.client.statement.bodyAsText
+import org.polyfrost.polyplus.libs.ktor.http.HttpHeaders
 import org.polyfrost.polyplus.libs.ktor.http.isSuccess
 import org.polyfrost.polyplus.privacy.LauncherEnvironment
 import org.polyfrost.polyplus.privacy.PrivacyConsent
@@ -46,6 +47,7 @@ data class PartnerServerItem(
     val enabled: Boolean = true,
     val description: String = "",
     val partnerBenefits: String = "",
+    val updatedAt: Long = 0L,
 )
 
 @Serializable
@@ -104,6 +106,7 @@ object PartnerServersCodec {
                 .ifEmpty { "partner-${idx + 1}-${resolvedHost.lowercase()}" }
             val description = FrostFirestoreRest.str(itemFields, "description")?.trim().orEmpty()
             val benefits = FrostFirestoreRest.str(itemFields, "partnerBenefits")?.trim().orEmpty()
+            val itemUpdatedAt = FrostFirestoreRest.long(itemFields, "updatedAt") ?: updatedAt
             PartnerServerItem(
                 id = id,
                 name = name,
@@ -112,6 +115,7 @@ object PartnerServersCodec {
                 enabled = enabled,
                 description = description,
                 partnerBenefits = benefits,
+                updatedAt = itemUpdatedAt,
             )
         }
         return PartnerServersPayload(configured = configured, updatedAt = updatedAt, servers = items)
@@ -136,6 +140,7 @@ object PartnerServersCodec {
                 .ifEmpty { "partner-${idx + 1}-${resolvedHost.lowercase()}" }
             val description = item["description"]?.jsonPrimitive?.content?.trim().orEmpty()
             val benefits = item["partnerBenefits"]?.jsonPrimitive?.content?.trim().orEmpty()
+            val itemUpdatedAt = item["updatedAt"]?.jsonPrimitive?.longOrNull ?: updatedAt
             PartnerServerItem(
                 id = id,
                 name = name,
@@ -144,6 +149,7 @@ object PartnerServersCodec {
                 enabled = enabled,
                 description = description,
                 partnerBenefits = benefits,
+                updatedAt = itemUpdatedAt,
             )
         }
         return PartnerServersPayload(configured = configured, updatedAt = updatedAt, servers = items)
@@ -155,12 +161,19 @@ object PartnerServersCodec {
         return if (port in 1..65535 && port != 25565) "$hostPart:$port" else hostPart
     }
 
-    fun toFeaturedServers(payload: PartnerServersPayload): List<FeaturedServer> {
+    @JvmOverloads
+    fun toFeaturedServers(
+        payload: PartnerServersPayload,
+        hiddenPartnerAt: Map<String, Long> = emptyMap(),
+    ): List<FeaturedServer> {
         val source = if (payload.configured) payload.servers else DEFAULT_SERVERS
         return source
             .filter { it.enabled && it.name.isNotBlank() && it.host.isNotBlank() }
-            .mapIndexed { idx, item ->
+            .mapIndexedNotNull { idx, item ->
                 val cleanId = item.id.trim().ifEmpty { "partner-${idx + 1}" }
+                val hiddenAt = hiddenPartnerAt[cleanId]
+                val effectiveUpdatedAt = if (item.updatedAt > 0L) item.updatedAt else payload.updatedAt
+                if (hiddenAt != null && effectiveUpdatedAt <= hiddenAt) return@mapIndexedNotNull null
                 val cleanName = item.name.trim()
                 val address = formatAddress(item.host, item.port)
                 val desc = item.description.trim().ifEmpty { DEFAULT_PARTNER_DESC }
@@ -173,7 +186,7 @@ object PartnerServersCodec {
                     ctaLabel = "Join $cleanName",
                     imageUrl = null,
                     dismissibleInMainMenu = false,
-                    dismissibleInServerList = false,
+                    dismissibleInServerList = true,
                 )
                 FeaturedServer(
                     id = cleanId,
@@ -203,6 +216,8 @@ object FeaturedServers {
     private var committed = FeaturedServersSnapshot()
     @Volatile
     private var activePayload = PartnerServersPayload(configured = false, updatedAt = 0L, servers = PartnerServersCodec.DEFAULT_SERVERS)
+    @Volatile
+    private var hiddenPartnerAt: Map<String, Long> = emptyMap()
     @Volatile
     private var sponsoredOrderSeed: Long? = null
     @Volatile
@@ -307,41 +322,18 @@ object FeaturedServers {
         }
 
     private suspend fun fetchRemotePartnerServers(): PartnerServersPayload? {
-        val candidates = mutableListOf<PartnerServersPayload>()
         val token = FrostAuthService.validToken()
-        if (!token.isNullOrBlank()) {
-            val fsDoc = FrostFirestoreRest.getDoc(PARTNER_DOC_PATH, token)
-            if (fsDoc != null) {
-                PartnerServersCodec.decodeFirestoreFields(fsDoc.fields)?.let { candidates += it }
-            }
-        }
-
-        // Public Firestore REST fallback (matches ownerUpdates read rules)
-        val publicFsResp = runCatching {
-            PolyPlusClient.HTTP.get("${FrostFirebaseConfig.FIRESTORE_BASE}/$PARTNER_DOC_PATH") {
-                parameter("key", FrostFirebaseConfig.API_KEY)
-            }
-        }.getOrNull()
-        if (publicFsResp != null && publicFsResp.status.isSuccess()) {
-            val body = runCatching { publicFsResp.bodyAsText() }.getOrNull().orEmpty()
-            PartnerServersCodec.decodeFirestoreDocument(body)?.let { candidates += it }
-        }
-
-        // RTDB source (compare updatedAt alongside Firestore so the newest edit always wins)
-        val rtdbResp = runCatching {
-            PolyPlusClient.HTTP.get("${FrostFirebaseConfig.RTDB_BASE}/$PARTNER_RTDB_PATH") {
+        val resp = runCatching {
+            PolyPlusClient.HTTP.get("${FrostFirebaseConfig.apiBase()}/api/partner-servers") {
                 if (!token.isNullOrBlank()) {
-                    parameter("auth", token)
+                    header(HttpHeaders.Authorization, "Bearer $token")
                 }
             }
-        }.getOrNull()
-        if (rtdbResp != null && rtdbResp.status.isSuccess()) {
-            val body = runCatching { rtdbResp.bodyAsText() }.getOrNull().orEmpty()
-            if (body.isNotBlank() && body != "null") {
-                PartnerServersCodec.decodeLauncherJson(body)?.let { candidates += it }
-            }
-        }
-        return candidates.maxByOrNull { it.updatedAt }
+        }.getOrNull() ?: return null
+        if (!resp.status.isSuccess()) return null
+        val body = runCatching { resp.bodyAsText() }.getOrNull().orEmpty()
+        if (body.isBlank() || body == "null") return null
+        return PartnerServersCodec.decodeLauncherJson(body)
     }
 
     @JvmStatic
@@ -359,7 +351,7 @@ object FeaturedServers {
                 mainMenuDismissed,
                 current.multiplayerDismissedCampaignIds,
             )
-            persistDismissals(Dismissals(mainMenuDismissed, current.multiplayerDismissedCampaignIds))
+            persistDismissals(Dismissals(mainMenuDismissed, current.multiplayerDismissedCampaignIds, hiddenPartnerAt))
             next
         }
         publish(snapshot)
@@ -381,7 +373,7 @@ object FeaturedServers {
                 current.mainMenuDismissedCampaignIds,
                 multiplayerDismissed,
             )
-            persistDismissals(Dismissals(current.mainMenuDismissedCampaignIds, multiplayerDismissed))
+            persistDismissals(Dismissals(current.mainMenuDismissedCampaignIds, multiplayerDismissed, hiddenPartnerAt))
             next
         }
         publish(snapshot)
@@ -401,10 +393,43 @@ object FeaturedServers {
                 current.mainMenuDismissedCampaignIds,
                 multiplayerDismissed,
             )
-            persistDismissals(Dismissals(current.mainMenuDismissedCampaignIds, multiplayerDismissed))
+            persistDismissals(Dismissals(current.mainMenuDismissedCampaignIds, multiplayerDismissed, hiddenPartnerAt))
             next
         }
         publish(snapshot)
+    }
+
+    @JvmStatic
+    fun hidePartnerServer(serverId: String) {
+        val cleanId = serverId.trim()
+        if (cleanId.isEmpty()) return
+        ensureLoaded()
+        val snapshot = synchronized(lock) {
+            val current = committed
+            val item = activePayload.servers.firstOrNull { it.id == cleanId }
+            val stamp = maxOf(System.currentTimeMillis(), item?.updatedAt ?: 0L, activePayload.updatedAt)
+            val nextHidden = hiddenPartnerAt + (cleanId to stamp)
+            hiddenPartnerAt = nextHidden
+            val mapped = PartnerServersCodec.toFeaturedServers(activePayload, nextHidden)
+            val next = commitLocked(
+                mapped,
+                current.expiresAtMillis,
+                current.mainMenuDismissedCampaignIds,
+                current.multiplayerDismissedCampaignIds,
+            )
+            persistDismissals(Dismissals(current.mainMenuDismissedCampaignIds, current.multiplayerDismissedCampaignIds, nextHidden))
+            next
+        }
+        publish(snapshot)
+    }
+
+    @JvmStatic
+    fun hidePartnerServerByAddress(address: String) {
+        if (address.isBlank()) return
+        val normalized = normalizeServerAddress(address)
+        val server = snapshot().visibleServers()
+            .firstOrNull { normalizeServerAddress(it.address) == normalized } ?: return
+        hidePartnerServer(server.id)
     }
 
     @JvmStatic
@@ -451,6 +476,7 @@ object FeaturedServers {
                     PolyPlusClient.JSON.decodeFromString(Dismissals.serializer(), it)
                 }
             }.getOrNull() ?: Dismissals()
+            hiddenPartnerAt = dismissals.hiddenPartnerAt
             sponsoredOrderSeed = loadOrCreateOrderSeed()
             val first = commitLocked(
                 emptyList(),
@@ -544,7 +570,7 @@ object FeaturedServers {
             if (!shouldAccept) return
             activePayload = candidate
             if (persist) persistPartnerCache(candidate)
-            val mapped = PartnerServersCodec.toFeaturedServers(candidate)
+            val mapped = PartnerServersCodec.toFeaturedServers(candidate, hiddenPartnerAt)
             commitLocked(
                 mapped,
                 Long.MAX_VALUE,
@@ -612,6 +638,7 @@ object FeaturedServers {
     private data class Dismissals(
         @SerialName("main_menu_campaign_ids") val mainMenuCampaignIds: Set<String> = emptySet(),
         @SerialName("multiplayer_campaign_ids") val multiplayerCampaignIds: Set<String> = emptySet(),
+        @SerialName("hidden_partner_at") val hiddenPartnerAt: Map<String, Long> = emptyMap(),
     )
 }
 

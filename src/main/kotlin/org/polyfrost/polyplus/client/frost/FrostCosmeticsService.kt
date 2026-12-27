@@ -14,12 +14,11 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.JsonArray
-import kotlinx.serialization.json.JsonElement
-import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -42,14 +41,13 @@ import org.polyfrost.polyplus.client.utils.runSuspendCatching
 import org.polyfrost.polyplus.libs.ktor.client.request.delete
 import org.polyfrost.polyplus.libs.ktor.client.request.get
 import org.polyfrost.polyplus.libs.ktor.client.request.header
-import org.polyfrost.polyplus.libs.ktor.client.request.parameter
-import org.polyfrost.polyplus.libs.ktor.client.request.request
+import org.polyfrost.polyplus.libs.ktor.client.request.post
+import org.polyfrost.polyplus.libs.ktor.client.request.put
 import org.polyfrost.polyplus.libs.ktor.client.request.setBody
 import org.polyfrost.polyplus.libs.ktor.client.statement.bodyAsBytes
 import org.polyfrost.polyplus.libs.ktor.client.statement.bodyAsText
 import org.polyfrost.polyplus.libs.ktor.http.ContentType
 import org.polyfrost.polyplus.libs.ktor.http.HttpHeaders
-import org.polyfrost.polyplus.libs.ktor.http.HttpMethod
 import org.polyfrost.polyplus.libs.ktor.http.contentType
 import org.polyfrost.polyplus.libs.ktor.http.isSuccess
 import org.w3c.dom.Node
@@ -132,7 +130,7 @@ object FrostCosmeticsService {
     private const val PLAYER_REFRESH_TTL_MS = 20_000L
     private const val MAX_GIF_FRAMES = 32
     private const val MAX_CAPE_BYTES = 4 * 1024 * 1024
-    private const val MAX_FIRESTORE_DATA_URI_BYTES = 700_000
+    private const val MAX_CLOUDFLARE_DATA_URI_BYTES = 1_300_000
     private val LEGACY_LIMB_COPIES = listOf(
         intArrayOf(24, 48, 20, 52, 4, 16, 8, 20),
         intArrayOf(28, 48, 24, 52, 8, 16, 12, 20),
@@ -327,28 +325,32 @@ object FrostCosmeticsService {
                 val uid = FrostAuthService.uid
                 val token = FrostAuthService.validToken()
                 if (uid != null && token != null) {
-                    patchFirestoreDoc(
-                        "users/$uid/wardrobe/data",
-                        buildJsonObject {
-                            put("equippedCapeId", nextId?.let { fsString(it) } ?: fsNull())
-                            put("updatedAt", fsInt(System.currentTimeMillis()))
-                        },
-                        listOf("equippedCapeId", "updatedAt"),
-                        token,
-                    )
+                    runSuspendCatching {
+                        PolyPlusClient.HTTP.put("${FrostFirebaseConfig.apiBase()}/api/wardrobe") {
+                            header(HttpHeaders.Authorization, "Bearer $token")
+                            contentType(ContentType.Application.Json)
+                            setBody(
+                                buildJsonObject {
+                                    put("equippedCapeId", nextId?.let(::JsonPrimitive) ?: JsonPrimitive(null as String?))
+                                }.toString(),
+                            )
+                        }
+                    }
                     val mcName = runCatching { ClientPlatform.localPlayerName() }.getOrNull()?.takeIf { it.isNotBlank() }
                     if (mcName != null) {
                         val lower = mcName.lowercase()
-                        patchFirestoreDoc(
-                            "playerCosmetics/$lower",
-                            buildJsonObject {
-                                put("username", fsString(mcName))
-                                put("capeUrl", cape?.url?.let { fsString(it) } ?: fsNull())
-                                put("updatedAt", fsInt(System.currentTimeMillis()))
-                            },
-                            listOf("username", "capeUrl", "updatedAt"),
-                            token,
-                        )
+                        runSuspendCatching {
+                            PolyPlusClient.HTTP.put("${FrostFirebaseConfig.apiBase()}/api/player-cosmetics/${FrostFirebaseConfig.urlEncode(lower)}") {
+                                header(HttpHeaders.Authorization, "Bearer $token")
+                                contentType(ContentType.Application.Json)
+                                setBody(
+                                    buildJsonObject {
+                                        put("username", mcName)
+                                        put("capeUrl", cape?.url?.let(::JsonPrimitive) ?: JsonPrimitive(null as String?))
+                                    }.toString(),
+                                )
+                            }
+                        }
                         playerCosmetics.remove(lower)
                     }
                 }
@@ -387,23 +389,24 @@ object FrostCosmeticsService {
         }
         val uid = FrostAuthService.uid
         val token = FrostAuthService.validToken()
-        if (uid != null && token != null && rawBytes.size <= MAX_FIRESTORE_DATA_URI_BYTES) {
+        if (uid != null && token != null && rawBytes.size <= MAX_CLOUDFLARE_DATA_URI_BYTES) {
             val session = FrostAuthService.session
-            patchFirestoreDoc(
-                "users/$uid/customCapes/$id",
-                buildJsonObject {
-                    put("id", fsString(id))
-                    put("name", fsString(cleanName))
-                    put("url", fsString(dataUri))
-                    put("animated", fsBool(cape.animated))
-                    put("builtIn", fsBool(false))
-                    put("uploadedBy", fsString(session?.displayName ?: ClientPlatform.localPlayerName()))
-                    put("uploadedByUid", fsString(uid))
-                    put("createdAt", fsInt(cape.createdAt))
-                },
-                null,
-                token,
-            )
+            runSuspendCatching {
+                PolyPlusClient.HTTP.post("${FrostFirebaseConfig.apiBase()}/api/capes") {
+                    header(HttpHeaders.Authorization, "Bearer $token")
+                    contentType(ContentType.Application.Json)
+                    setBody(
+                        buildJsonObject {
+                            put("id", id)
+                            put("name", cleanName)
+                            put("url", dataUri)
+                            put("animated", cape.animated)
+                            put("uploadedBy", session?.displayName ?: ClientPlatform.localPlayerName())
+                            put("createdAt", cape.createdAt)
+                        }.toString(),
+                    )
+                }
+            }
         }
         equipCape(cape)
         Result.success(cape)
@@ -437,21 +440,22 @@ object FrostCosmeticsService {
         val token = FrostAuthService.validToken()
         if (uid != null && token != null) {
             val session = FrostAuthService.session
-            patchFirestoreDoc(
-                "users/$uid/customCapes/$id",
-                buildJsonObject {
-                    put("id", fsString(id))
-                    put("name", fsString(cleanName))
-                    put("url", fsString(cleanUrl))
-                    put("animated", fsBool(cape.animated))
-                    put("builtIn", fsBool(false))
-                    put("uploadedBy", fsString(session?.displayName ?: ClientPlatform.localPlayerName()))
-                    put("uploadedByUid", fsString(uid))
-                    put("createdAt", fsInt(cape.createdAt))
-                },
-                null,
-                token,
-            )
+            runSuspendCatching {
+                PolyPlusClient.HTTP.post("${FrostFirebaseConfig.apiBase()}/api/capes") {
+                    header(HttpHeaders.Authorization, "Bearer $token")
+                    contentType(ContentType.Application.Json)
+                    setBody(
+                        buildJsonObject {
+                            put("id", id)
+                            put("name", cleanName)
+                            put("url", cleanUrl)
+                            put("animated", cape.animated)
+                            put("uploadedBy", session?.displayName ?: ClientPlatform.localPlayerName())
+                            put("createdAt", cape.createdAt)
+                        }.toString(),
+                    )
+                }
+            }
         }
         equipCape(cape)
         Result.success(cape)
@@ -467,7 +471,7 @@ object FrostCosmeticsService {
         val token = FrostAuthService.validToken()
         if (uid != null && token != null) {
             runSuspendCatching {
-                PolyPlusClient.HTTP.delete("${FrostFirebaseConfig.FIRESTORE_BASE}/users/$uid/customCapes/${cape.id}") {
+                PolyPlusClient.HTTP.delete("${FrostFirebaseConfig.apiBase()}/api/capes/${FrostFirebaseConfig.urlEncode(cape.id)}") {
                     header(HttpHeaders.Authorization, "Bearer $token")
                 }
             }
@@ -524,19 +528,21 @@ object FrostCosmeticsService {
             }
             val token = FrostAuthService.validToken()
             val mcName = runCatching { ClientPlatform.localPlayerName() }.getOrNull()?.takeIf { it.isNotBlank() }
-            if (token != null && mcName != null && (finalUrl.startsWith("http", true) || normalizedBytes.size <= MAX_FIRESTORE_DATA_URI_BYTES)) {
+            if (token != null && mcName != null && (finalUrl.startsWith("http", true) || normalizedBytes.size <= MAX_CLOUDFLARE_DATA_URI_BYTES)) {
                 val lower = mcName.lowercase()
-                patchFirestoreDoc(
-                    "playerCosmetics/$lower",
-                    buildJsonObject {
-                        put("username", fsString(mcName))
-                        put("skinUrl", fsString(finalUrl))
-                        put("slim", fsBool(slim))
-                        put("updatedAt", fsInt(System.currentTimeMillis()))
-                    },
-                    listOf("username", "skinUrl", "slim", "updatedAt"),
-                    token,
-                )
+                runSuspendCatching {
+                    PolyPlusClient.HTTP.put("${FrostFirebaseConfig.apiBase()}/api/player-cosmetics/${FrostFirebaseConfig.urlEncode(lower)}") {
+                        header(HttpHeaders.Authorization, "Bearer $token")
+                        contentType(ContentType.Application.Json)
+                        setBody(
+                            buildJsonObject {
+                                put("username", mcName)
+                                put("skinUrl", finalUrl)
+                                put("slim", slim)
+                            }.toString(),
+                        )
+                    }
+                }
                 playerCosmetics.remove(lower)
             }
             Result.success(skin)
@@ -569,15 +575,16 @@ object FrostCosmeticsService {
     }
 
     private suspend fun fetchPlayerCosmetics(usernameLower: String) {
-        val doc = runSuspendCatching {
-            val resp = PolyPlusClient.HTTP.get("${FrostFirebaseConfig.FIRESTORE_BASE}/playerCosmetics/$usernameLower")
+        val obj = runSuspendCatching {
+            val encoded = FrostFirebaseConfig.urlEncode(usernameLower)
+            val resp = PolyPlusClient.HTTP.get("${FrostFirebaseConfig.apiBase()}/api/player-cosmetics/$encoded")
             if (!resp.status.isSuccess()) return@runSuspendCatching null
             FrostFirebaseConfig.JSON.decodeFromString(JsonObject.serializer(), resp.bodyAsText())
         }.getOrNull()
-        val fields = doc?.get("fields")?.jsonObject
-        val skinUrl = fields?.string("skinUrl")
-        val slim = fields?.bool("slim") ?: false
-        val capeUrl = fields?.string("capeUrl")
+        val entry = obj?.get("cosmetics") as? JsonObject
+        val skinUrl = entry?.get("skinUrl")?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
+        val slim = entry?.get("slim")?.jsonPrimitive?.booleanOrNull ?: false
+        val capeUrl = entry?.get("capeUrl")?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
         playerCosmetics[usernameLower] = FrostPlayerCosmeticEntry(
             usernameLower = usernameLower,
             skinUrl = skinUrl,
@@ -592,87 +599,65 @@ object FrostCosmeticsService {
 
     private suspend fun refreshCommunitySkins() {
         val resp = runSuspendCatching {
-            PolyPlusClient.HTTP.get("${FrostFirebaseConfig.FIRESTORE_BASE}/communitySkins") {
-                parameter("pageSize", "50")
-            }
+            PolyPlusClient.HTTP.get("${FrostFirebaseConfig.apiBase()}/api/community-skins")
         }.getOrNull() ?: return
         if (!resp.status.isSuccess()) return
         val obj = runCatching { FrostFirebaseConfig.JSON.decodeFromString(JsonObject.serializer(), resp.bodyAsText()) }.getOrNull() ?: return
-        val docs = obj["documents"]?.jsonArray ?: return
-        val loaded = docs.mapNotNull { docEl ->
-            val docObj = docEl.jsonObject
-            val fields = docObj["fields"]?.jsonObject ?: return@mapNotNull null
-            val url = fields.string("url") ?: return@mapNotNull null
-            val docId = docObj["name"]?.jsonPrimitive?.content?.substringAfterLast('/') ?: fields.string("id") ?: urlHash(url).take(12)
+        val skins = obj["skins"]?.jsonArray ?: return
+        val loaded = skins.mapNotNull { el ->
+            val item = el as? JsonObject ?: return@mapNotNull null
+            val url = item["url"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+            val skinId = item["id"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() } ?: urlHash(url).take(12)
             FrostCommunitySkin(
-                id = docId,
-                name = fields.string("name") ?: "Frost Skin",
+                id = skinId,
+                name = item["name"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() } ?: "Frost Skin",
                 url = url,
-                slim = fields.bool("slim") ?: false,
-                uploadedBy = fields.string("uploadedBy").orEmpty(),
-                createdAt = fields.long("createdAt") ?: 0L,
+                slim = item["slim"]?.jsonPrimitive?.booleanOrNull ?: false,
+                uploadedBy = item["uploadedBy"]?.jsonPrimitive?.contentOrNull.orEmpty(),
+                createdAt = item["createdAt"]?.jsonPrimitive?.longOrNull ?: 0L,
             )
         }.sortedByDescending { it.createdAt }
         communitySkins = loaded
         ClientPlatform.runOnMain { skinVersion++ }
     }
 
-    private suspend fun fetchUserCapes(uid: String, token: String) {
-        val resp = runSuspendCatching {
-            PolyPlusClient.HTTP.get("${FrostFirebaseConfig.FIRESTORE_BASE}/users/$uid/customCapes") {
-                parameter("pageSize", "50")
-                header(HttpHeaders.Authorization, "Bearer $token")
-            }
-        }.getOrNull() ?: return
-        if (!resp.status.isSuccess()) return
-        val obj = runCatching { FrostFirebaseConfig.JSON.decodeFromString(JsonObject.serializer(), resp.bodyAsText()) }.getOrNull() ?: return
-        val docs = obj["documents"]?.jsonArray ?: return
-        val remote = docs.mapNotNull { docEl ->
-            val docObj = docEl.jsonObject
-            val fields = docObj["fields"]?.jsonObject ?: return@mapNotNull null
-            val url = fields.string("url") ?: return@mapNotNull null
-            val docId = docObj["name"]?.jsonPrimitive?.content?.substringAfterLast('/') ?: fields.string("id") ?: urlHash(url).take(12)
-            FrostCustomCape(
-                id = docId,
-                name = fields.string("name") ?: "Custom Cape",
-                url = url,
-                animated = fields.bool("animated") ?: false,
-                builtIn = fields.bool("builtIn") ?: false,
-                createdAt = fields.long("createdAt") ?: 0L,
-            )
-        }
-        val merged = (remote + capes.filter { r -> remote.none { it.id == r.id } })
-            .sortedByDescending { it.createdAt }
-        capes = merged
-        saveLocalCapes()
+    private suspend fun fetchUserCapes(@Suppress("UNUSED_PARAMETER") uid: String, token: String) {
+        fetchUserWardrobeState(uid, token)
     }
 
-    private suspend fun fetchUserWardrobeState(uid: String, token: String) {
+    private suspend fun fetchUserWardrobeState(@Suppress("UNUSED_PARAMETER") uid: String, token: String) {
         val resp = runSuspendCatching {
-            PolyPlusClient.HTTP.get("${FrostFirebaseConfig.FIRESTORE_BASE}/users/$uid/wardrobe/data") {
+            PolyPlusClient.HTTP.get("${FrostFirebaseConfig.apiBase()}/api/wardrobe") {
                 header(HttpHeaders.Authorization, "Bearer $token")
             }
         }.getOrNull() ?: return
         if (!resp.status.isSuccess()) return
         val obj = runCatching { FrostFirebaseConfig.JSON.decodeFromString(JsonObject.serializer(), resp.bodyAsText()) }.getOrNull() ?: return
-        val fields = obj["fields"]?.jsonObject ?: return
-        val remoteCape = fields.string("equippedCapeId")
+        val customCapes = obj["customCapes"] as? JsonArray
+        if (customCapes != null) {
+            val remote = customCapes.mapNotNull { el ->
+                val item = el as? JsonObject ?: return@mapNotNull null
+                val url = item["url"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+                val cid = item["id"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() } ?: urlHash(url).take(12)
+                FrostCustomCape(
+                    id = cid,
+                    name = item["name"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() } ?: "Custom Cape",
+                    url = url,
+                    animated = item["animated"]?.jsonPrimitive?.booleanOrNull ?: false,
+                    builtIn = item["builtIn"]?.jsonPrimitive?.booleanOrNull ?: false,
+                    createdAt = item["createdAt"]?.jsonPrimitive?.longOrNull ?: 0L,
+                )
+            }
+            val merged = (remote + capes.filter { r -> remote.none { it.id == r.id } })
+                .sortedByDescending { it.createdAt }
+            capes = merged
+            saveLocalCapes()
+        }
+        val wardrobe = obj["wardrobe"] as? JsonObject
+        val remoteCape = wardrobe?.get("equippedCapeId")?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
         equippedCapeId = remoteCape
         saveLocalWardrobeState()
         remoteCape?.let { cid -> capes.firstOrNull { it.id == cid }?.let { resolveCapeTexture(it.url) } }
-    }
-
-    private suspend fun patchFirestoreDoc(path: String, fields: JsonObject, mask: List<String>?, token: String) {
-        runSuspendCatching {
-            val body = buildJsonObject { put("fields", fields) }.toString()
-            PolyPlusClient.HTTP.request("${FrostFirebaseConfig.FIRESTORE_BASE}/$path") {
-                method = HttpMethod.Patch
-                header(HttpHeaders.Authorization, "Bearer $token")
-                mask?.forEach { parameter("updateMask.fieldPaths", it) }
-                contentType(ContentType.Application.Json)
-                setBody(body)
-            }
-        }
     }
 
     private fun resolveCapeTexture(url: String): Identifier? {
@@ -1055,21 +1040,4 @@ object FrostCosmeticsService {
 
     private fun readStrAttr(node: Node, name: String, def: String): String =
         node.attributes?.getNamedItem(name)?.nodeValue ?: def
-
-    private fun fsString(v: String) = buildJsonObject { put("stringValue", v) }
-    private fun fsBool(v: Boolean) = buildJsonObject { put("booleanValue", v) }
-    private fun fsInt(v: Long) = buildJsonObject { put("integerValue", v.toString()) }
-    private fun fsNull() = buildJsonObject { put("nullValue", JsonNull) }
-
-    private fun JsonObject.string(key: String): String? =
-        (this[key] as? JsonObject)?.get("stringValue")?.jsonPrimitive?.content?.takeIf { it.isNotBlank() }
-
-    private fun JsonObject.bool(key: String): Boolean? =
-        (this[key] as? JsonObject)?.get("booleanValue")?.jsonPrimitive?.booleanOrNull
-
-    private fun JsonObject.long(key: String): Long? {
-        val field = this[key] as? JsonObject ?: return null
-        return field["integerValue"]?.jsonPrimitive?.content?.toLongOrNull()
-            ?: field["doubleValue"]?.jsonPrimitive?.content?.toDoubleOrNull()?.toLong()
-    }
 }

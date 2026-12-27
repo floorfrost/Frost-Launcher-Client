@@ -366,4 +366,41 @@ class FrostClientTest {
         assertNull(expiredSummary.lastMessage)
         assertFalse(expiredSummary.unread)
     }
+
+    @Test
+    fun `cloudflare messages array parser preserves valid messages and filters ist expired ones`() {
+        val nowMs = 1_700_000_000_000L
+        val messages = buildJsonArray {
+            add(
+                buildJsonObject {
+                    put("id", "m_expired")
+                    put("sender", "uid_a")
+                    put("content", "Yesterday msg")
+                    put("sentAt", nowMs - 172_800_000L)
+                },
+            )
+            add(
+                buildJsonObject {
+                    put("id", "m_today")
+                    put("sender", "uid_b")
+                    put("content", "Live Cloudflare DM")
+                    put("sentAt", nowMs - 1_000L)
+                    putJsonObject("sessionInvite") {
+                        put("id", 42)
+                        put("sessionId", "ROOM42")
+                        put("status", "pending")
+                        put("serverAddress", "play.frost.example:25565")
+                        put("serverName", "Frost SMP")
+                    }
+                },
+            )
+        }
+        val parsed = FrostSocialService.parseCloudflareMessagesPayload(77, messages, nowMs)
+        assertEquals(1, parsed.size)
+        assertEquals("uid_b", parsed.single().sender)
+        assertEquals("Live Cloudflare DM", parsed.single().content)
+        assertEquals("ROOM42", parsed.single().sessionInvite?.sessionId)
+        assertEquals("play.frost.example:25565", parsed.single().sessionInvite?.serverAddress)
+        assertEquals("a%20b%2Fc", FrostFirebaseConfig.urlEncode("a b/c"))
+    }
 }

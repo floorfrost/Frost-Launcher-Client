@@ -29,13 +29,13 @@ import org.polyfrost.polyplus.client.utils.ClientPlatform
 import org.polyfrost.polyplus.client.utils.runSuspendCatching
 import org.polyfrost.polyplus.privacy.LauncherEnvironment
 import org.polyfrost.polyplus.libs.ktor.client.request.get
+import org.polyfrost.polyplus.libs.ktor.client.request.header
 import org.polyfrost.polyplus.libs.ktor.client.request.parameter
 import org.polyfrost.polyplus.libs.ktor.client.request.post
-import org.polyfrost.polyplus.libs.ktor.client.request.request
 import org.polyfrost.polyplus.libs.ktor.client.request.setBody
 import org.polyfrost.polyplus.libs.ktor.client.statement.bodyAsText
 import org.polyfrost.polyplus.libs.ktor.http.ContentType
-import org.polyfrost.polyplus.libs.ktor.http.HttpMethod
+import org.polyfrost.polyplus.libs.ktor.http.HttpHeaders
 import org.polyfrost.polyplus.libs.ktor.http.contentType
 import org.polyfrost.polyplus.libs.ktor.http.isSuccess
 import java.io.File
@@ -353,19 +353,19 @@ object FrostAuthService {
     }.getOrNull()
 
     private suspend fun fetchFrostDisplayName(uid: String, idToken: String): String? {
-        val rtdbName = runSuspendCatching {
-            val resp = PolyPlusClient.HTTP.get("${FrostFirebaseConfig.RTDB_BASE}/frostUsers/$uid.json") {
-                parameter("auth", idToken)
+        return runSuspendCatching {
+            val encodedUid = FrostFirebaseConfig.urlEncode(uid)
+            val resp = PolyPlusClient.HTTP.get("${FrostFirebaseConfig.apiBase()}/api/users/$encodedUid") {
+                header(HttpHeaders.Authorization, "Bearer $idToken")
             }
             if (!resp.status.isSuccess()) return@runSuspendCatching null
-            val txt = resp.bodyAsText().trim()
-            if (txt.isEmpty() || txt == "null") return@runSuspendCatching null
-            val obj = FrostFirebaseConfig.JSON.decodeFromString(JsonObject.serializer(), txt)
-            obj["displayName"]?.jsonPrimitive?.content?.takeIf { it.isNotBlank() }
+            val obj = FrostFirebaseConfig.JSON.decodeFromString(JsonObject.serializer(), resp.bodyAsText())
+            (obj["user"] as? JsonObject)
+                ?.get("displayName")
+                ?.jsonPrimitive
+                ?.content
+                ?.takeIf { it.isNotBlank() }
         }.getOrNull()
-        if (rtdbName != null) return rtdbName
-        val fsDoc = FrostFirestoreRest.getDoc("frostUsers/$uid", idToken)
-        return FrostFirestoreRest.str(fsDoc?.fields, "displayName")?.takeIf { it.isNotBlank() }
     }
 
     private suspend fun syncProfileAndPresence(active: FrostSession) {
@@ -374,21 +374,15 @@ object FrostAuthService {
             val mcName = runCatching { ClientPlatform.localPlayerName() }.getOrDefault("")
             val mcUuid = runCatching { ClientPlatform.localPlayerUuid().toString() }.getOrDefault("")
             val payload = buildJsonObject {
-                put("uid", active.uid)
                 put("displayName", active.displayName)
-                put("displayNameLower", active.displayName.lowercase())
                 put("email", active.email)
-                put("emailLower", active.email.lowercase())
-                put("friendCode", deriveFriendCode(active.uid))
                 if (mcName.isNotBlank()) put("mcUsername", mcName)
                 if (mcUuid.isNotBlank()) put("mcUuid", mcUuid)
                 put("online", true)
                 put("lastSeen", now)
-                put("updatedAt", now)
             }.toString()
-            PolyPlusClient.HTTP.request("${FrostFirebaseConfig.RTDB_BASE}/frostUsers/${active.uid}.json") {
-                method = HttpMethod.Patch
-                parameter("auth", active.idToken)
+            PolyPlusClient.HTTP.post("${FrostFirebaseConfig.apiBase()}/api/users/sync") {
+                header(HttpHeaders.Authorization, "Bearer ${active.idToken}")
                 contentType(ContentType.Application.Json)
                 setBody(payload)
             }
@@ -397,15 +391,11 @@ object FrostAuthService {
 
     private suspend fun setOnlinePresence(uid: String, token: String, online: Boolean) {
         runSuspendCatching {
-            val now = System.currentTimeMillis()
             val payload = buildJsonObject {
-                put("uid", uid)
                 put("online", online)
-                put("lastSeen", now)
             }.toString()
-            PolyPlusClient.HTTP.request("${FrostFirebaseConfig.RTDB_BASE}/frostUsers/$uid.json") {
-                method = HttpMethod.Patch
-                parameter("auth", token)
+            PolyPlusClient.HTTP.post("${FrostFirebaseConfig.apiBase()}/api/users/presence") {
+                header(HttpHeaders.Authorization, "Bearer $token")
                 contentType(ContentType.Application.Json)
                 setBody(payload)
             }

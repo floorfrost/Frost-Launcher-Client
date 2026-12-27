@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.7.22] - 2026-12-27
+
+### Changed
+- Migrated in-game Friends, online presence, friend requests, 12 AM IST expiring DM/group chats, Wardrobe/custom capes/community skins, Partner Servers, and Together invites to Frost's Cloudflare Workers + D1 backend (`FrostFirebaseConfig`, `FrostAuthService`, `FrostSocialService`, `FrostCosmeticsService`, `FeaturedServers`), keeping Firebase Auth solely for account authentication
+- Enabled Delete/Remove actions for Partner Servers, Sponsored servers, and Recent servers in the Lobby multiplayer list
+
 ## [2.7.21] - 2026-12-27
 
 ### Fixed

@@ -33,6 +33,8 @@ import org.polyfrost.polyplus.client.gui.pausescreen.PauseText
 //? if = 1.8.9
 /*import org.polyfrost.polyplus.client.lobby.LobbyI18n*/
 import org.polyfrost.polyplus.client.utils.ClientPlatform
+import net.fabricmc.loader.api.FabricLoader
+import java.io.File
 import java.util.WeakHashMap
 
 internal enum class ServerKind { SAVED, UNSAVED, LAN, FEATURED, SPONSORED }
@@ -130,6 +132,14 @@ internal class LobbyServers(private val minecraft: Minecraft) {
     private var lanList: LanServerDetection.LanServerList? = null
     private var lanDetector: LanServerDetection.LanServerDetector? = null
     private var featuredRevision = Long.MIN_VALUE
+    private var lastServersStamp = ""
+    private val serversFile: File
+        get() = File(FabricLoader.getInstance().gameDir.toFile(), "servers.dat")
+
+    private fun serversFileStamp(): String {
+        val f = serversFile
+        return if (f.isFile) "${f.lastModified()}:${f.length()}" else "missing"
+    }
 
     var revision by mutableIntStateOf(0)
         private set
@@ -161,6 +171,7 @@ internal class LobbyServers(private val minecraft: Minecraft) {
         pinger = ServerStatusPinger()
         watching.clear()
         list.load()
+        lastServersStamp = serversFileStamp()
         unsaved.clear()
         lan = emptyList()
         rebuild()
@@ -192,6 +203,7 @@ internal class LobbyServers(private val minecraft: Minecraft) {
             lan = servers.map { ServerEntry(ServerData(it.motd, it.address, ServerData.Type.LAN), ServerKind.LAN) }
         }
         pinger.tick()
+        if (serversFileStamp() != lastServersStamp) reload()
         if (FeaturedServers.revision() != featuredRevision) rebuildFeatured()
         syncFolders()
         if (watching.isNotEmpty()) {
@@ -229,11 +241,13 @@ internal class LobbyServers(private val minecraft: Minecraft) {
 
     fun reload() {
         list.load()
+        lastServersStamp = serversFileStamp()
         rebuild()
     }
 
     fun persistAndRebuild() {
         list.save()
+        lastServersStamp = serversFileStamp()
         rebuild()
     }
 
@@ -402,7 +416,7 @@ internal class LobbyServers(private val minecraft: Minecraft) {
     }
 
     fun quickRows(pinned: ServerData?): List<ServerEntry> {
-        val rows = (recent + saved).distinctBy { it.data.ip.lowercase() }.take(QUICK_ROWS)
+        val rows = (recent + saved + featured).distinctBy { normalizeServerAddress(it.data.ip) }.take(QUICK_ROWS)
         if (pinned == null || rows.any { it.data.ip.equals(pinned.ip, ignoreCase = true) }) return rows
         return (listOf(ServerEntry(pinned, ServerKind.UNSAVED)) + rows).take(QUICK_ROWS)
     }
@@ -450,7 +464,32 @@ internal class LobbyServers(private val minecraft: Minecraft) {
     }
 
     private fun persist(data: ServerData) {
+        if (serversFileStamp() != lastServersStamp) {
+            list.load()
+            val refreshed = list.get(data.ip)
+            if (refreshed != null && refreshed !== data) {
+                refreshed.copyNameIconFrom(data)
+                refreshed.setState(data.state())
+                refreshed.players = data.players
+                refreshed.motd = data.motd
+                refreshed.status = data.status
+                //? if > 1.8.9 {
+                refreshed.ping = data.ping
+                refreshed.version = data.version
+                refreshed.protocol = data.protocol
+                //?} else {
+                /*refreshed.entry.ping = data.ping
+                refreshed.entry.version = data.entry.version
+                refreshed.entry.protocol = data.protocol*/
+                //?}
+            }
+            list.save()
+            lastServersStamp = serversFileStamp()
+            rebuild()
+            return
+        }
         list.save()
+        lastServersStamp = serversFileStamp()
         ServerRevisions.bump(data)
     }
 

@@ -84,7 +84,7 @@ public abstract class MixinJoinMultiplayerScreen extends Screen {
     private void polyplus$demoteDeletedFeaturedServer(boolean result, CallbackInfo ci) {
         if (!result || serverSelectionList == null) return;
         if (serverSelectionList.getSelected() instanceof ServerSelectionList.OnlineServerEntry entry) {
-            FeaturedServers.dismissMultiplayerByAddress(entry.getServerData().ip);
+            FeaturedServers.hidePartnerServerByAddress(entry.getServerData().ip);
             if (FeaturedServerRowRegistry.get(entry) == null) polyplus$forgetFolder(entry);
         }
     }
@@ -291,7 +291,7 @@ public abstract class MixinJoinMultiplayerScreen extends Screen {
     private void polyplus$demoteDeletedFeaturedServer(boolean result, int id, CallbackInfo ci) {
         if (!deleteServerConfirmationDialogOpen || !result) return;
         if (polyplus$selected() instanceof ServerListEntryWidget entry) {
-            FeaturedServers.dismissMultiplayerByAddress(entry.fetchServer().ip);
+            FeaturedServers.hidePartnerServerByAddress(entry.fetchServer().ip);
             if (FeaturedServerRowRegistry.get(entry) == null) polyplus$forgetFolder(entry.fetchServer());
         }
     }

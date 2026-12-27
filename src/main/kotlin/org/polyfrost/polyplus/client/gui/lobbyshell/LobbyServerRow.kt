@@ -175,7 +175,7 @@ internal fun ServerRow(lobby: LobbyShell, entry: ServerEntry, canReorder: Boolea
             Text(serverPlayers(data), color = if (failed) SocialDangerText else PolyTheme.current.mutedText, style = PolyTheme.current.typography.small, maxLines = 1, overflow = TextOverflow.Ellipsis, softWrap = false)
         }
         Text(serverPing(data), Modifier.width(PingWidth), color = PolyTheme.current.mutedText, style = PolyTheme.current.typography.small, maxLines = 1, overflow = TextOverflow.Ellipsis, softWrap = false)
-        FeaturedDismissButton(entry)
+        FeaturedDismissButton(entry, onDelete)
         TextButton(text = "Join", onClick = { lobby.join(data) }, size = ControlSize.Large, style = ControlStyle.Primary)
         ServerMoreMenu(lobby, entry, canReorder, onDelete)
     }
@@ -387,11 +387,16 @@ internal fun SectionHeader(servers: LobbyServers, slot: SectionSlot, modifier: M
 }
 
 @Composable
-internal fun FeaturedDismissButton(entry: ServerEntry) {
+internal fun FeaturedDismissButton(entry: ServerEntry, onDelete: ((ServerEntry) -> Unit)? = null) {
     val server = entry.featured ?: return
     when {
         entry.kind == ServerKind.FEATURED && FeaturedServers.isMultiplayerDismissible(server.dismissalKey) ->
-            IconButton(icon = SOCIAL_ASSETS + "x-close.svg", contentDescription = "Dismiss", onClick = { FeaturedServers.dismissMultiplayer(server.dismissalKey) }, modifier = Modifier.size(28.dp))
+            IconButton(
+                icon = SOCIAL_ASSETS + "x-close.svg",
+                contentDescription = if (onDelete != null) "Delete" else "Dismiss",
+                onClick = { if (onDelete != null) onDelete(entry) else FeaturedServers.dismissMultiplayer(server.dismissalKey) },
+                modifier = Modifier.size(28.dp),
+            )
         entry.kind == ServerKind.SPONSORED && FeaturedServers.isMultiplayerRestorable(server) ->
             TextButton(text = "Restore", onClick = { FeaturedServers.restoreMultiplayer(server.dismissalKey) }, size = ControlSize.Compact, style = ControlStyle.Ghost)
     }

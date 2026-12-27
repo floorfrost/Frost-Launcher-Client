@@ -2,9 +2,6 @@ package org.polyfrost.polyplus.client.frost
 
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -12,12 +9,14 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonArray
-import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
@@ -45,13 +44,13 @@ import org.polyfrost.polyplus.client.social.SocialOverlay
 import org.polyfrost.polyplus.client.utils.runSuspendCatching
 import org.polyfrost.polyplus.libs.ktor.client.request.delete
 import org.polyfrost.polyplus.libs.ktor.client.request.get
-import org.polyfrost.polyplus.libs.ktor.client.request.parameter
+import org.polyfrost.polyplus.libs.ktor.client.request.header
 import org.polyfrost.polyplus.libs.ktor.client.request.post
-import org.polyfrost.polyplus.libs.ktor.client.request.put
 import org.polyfrost.polyplus.libs.ktor.client.request.request
 import org.polyfrost.polyplus.libs.ktor.client.request.setBody
 import org.polyfrost.polyplus.libs.ktor.client.statement.bodyAsText
 import org.polyfrost.polyplus.libs.ktor.http.ContentType
+import org.polyfrost.polyplus.libs.ktor.http.HttpHeaders
 import org.polyfrost.polyplus.libs.ktor.http.HttpMethod
 import org.polyfrost.polyplus.libs.ktor.http.contentType
 import org.polyfrost.polyplus.libs.ktor.http.isSuccess
@@ -63,9 +62,8 @@ import kotlin.math.abs
 object FrostSocialService {
     private val LOGGER = LogManager.getLogger("Frost/Social")
     private const val POLL_INTERVAL_MS = 3_000L
-    private const val USERS_REFRESH_INTERVAL_MS = 60_000L
     private const val RELATIONS_REFRESH_INTERVAL_MS = 12_000L
-    private const val PRUNE_SWEEP_INTERVAL_MS = 10L * 60L * 1000L
+    private const val OVERLAY_RELATIONS_REFRESH_MS = 3_000L
     internal const val ONLINE_STALE_MS = 10L * 60L * 1000L
 
     private val usersCache = ConcurrentHashMap<String, FrostUserRecord>()
@@ -76,17 +74,11 @@ object FrostSocialService {
     private val chatMembersByKey = ConcurrentHashMap<String, List<String>>()
     private val groupSummaryCache = ConcurrentHashMap<String, GroupSummary>()
     private val messageIdToKey = ConcurrentHashMap<String, String>()
-    private val lastChatPruneAt = ConcurrentHashMap<String, Long>()
-    private val probedDmPeers = ConcurrentHashMap.newKeySet<String>()
     private val blockedUids = ConcurrentHashMap.newKeySet<String>()
     private val hostedRooms = ConcurrentHashMap<String, HostedRoomMeta>()
     private val roomIdByInviteIntId = ConcurrentHashMap<Int, String>()
 
-    private val usersMutex = Mutex()
     private val relationsMutex = Mutex()
-
-    @Volatile
-    private var lastUsersRefreshAt: Long = 0L
 
     @Volatile
     private var lastRelationsRefreshAt: Long = 0L
@@ -141,9 +133,7 @@ object FrostSocialService {
 
     fun onSignedIn() {
         lastObservedIstCycleStart = FrostChatRetention.latestIstMidnightEpochMs()
-        lastUsersRefreshAt = 0L
         lastRelationsRefreshAt = 0L
-        probedDmPeers.clear()
         startPoller()
         PolyPlusClient.SCOPE.launch(Dispatchers.IO) {
             syncEverything(forceFriends = true)
@@ -154,7 +144,6 @@ object FrostSocialService {
         poller?.cancel()
         poller = null
         lastObservedIstCycleStart = 0L
-        lastUsersRefreshAt = 0L
         lastRelationsRefreshAt = 0L
         cachedRelationsUid = ""
         cachedRelations = emptyList()
@@ -166,8 +155,6 @@ object FrostSocialService {
         chatMembersByKey.clear()
         groupSummaryCache.clear()
         messageIdToKey.clear()
-        lastChatPruneAt.clear()
-        probedDmPeers.clear()
         hostedRooms.clear()
         roomIdByInviteIntId.clear()
         FriendsRepository.friendsPaging.clear()
@@ -188,11 +175,7 @@ object FrostSocialService {
                 val currentCycle = FrostChatRetention.latestIstMidnightEpochMs(now)
                 if (lastObservedIstCycleStart in 1L until currentCycle) {
                     lastObservedIstCycleStart = currentCycle
-                    probedDmPeers.clear()
                     GroupsRepository.onDailyIstReset(now)
-                    FrostAuthService.validToken()?.let { token ->
-                        pruneAllKnownChats(token, now)
-                    }
                 } else if (lastObservedIstCycleStart == 0L) {
                     lastObservedIstCycleStart = currentCycle
                 }
@@ -231,30 +214,60 @@ object FrostSocialService {
 
     suspend fun findUser(query: String): Result<FrostUserRecord?> = withContext(Dispatchers.IO) {
         val token = FrostAuthService.validToken() ?: return@withContext Result.failure(IllegalStateException("Not signed in to Frost."))
-        val needle = query.trim().lowercase()
+        val needle = query.trim()
         if (needle.isEmpty()) return@withContext Result.success(null)
-        refreshUsersDirectory(token, force = true)
-        val selfUid = FrostAuthService.uid
-        val hit = usersCache.values.firstOrNull { user ->
-            user.uid != selfUid && (
-                user.uid.equals(needle, ignoreCase = true) ||
-                    user.friendCode.equals(needle, ignoreCase = true) ||
-                    user.email.equals(needle, ignoreCase = true) ||
-                    user.displayName.equals(needle, ignoreCase = true) ||
-                    user.mcUsername.equals(needle, ignoreCase = true)
-                )
+        val resp = runSuspendCatching {
+            PolyPlusClient.HTTP.get("${FrostFirebaseConfig.apiBase()}/api/users/search?q=${FrostFirebaseConfig.urlEncode(needle)}") {
+                header(HttpHeaders.Authorization, "Bearer $token")
+            }
+        }.getOrElse { return@withContext Result.failure(it) }
+        if (!resp.status.isSuccess()) {
+            return@withContext Result.failure(IllegalStateException("User search returned ${resp.status}"))
         }
-        Result.success(hit)
+        val obj = runCatching { FrostFirebaseConfig.JSON.decodeFromString(JsonObject.serializer(), resp.bodyAsText()) }.getOrNull()
+        val arr = obj?.get("users") as? JsonArray ?: return@withContext Result.success(null)
+        val now = System.currentTimeMillis()
+        val selfUid = FrostAuthService.uid
+        val parsed = arr.mapNotNull { (it as? JsonObject)?.let { u -> parseUserRecord(u, now) } }
+            .filter { it.uid != selfUid }
+        parsed.forEach { rec ->
+            usersCache[rec.uid] = rec
+            if (rec.displayName.isNotBlank()) PlayerNamesRepository.seed(mapOf(rec.uid to rec.displayName))
+        }
+        Result.success(parsed.firstOrNull())
     }
 
     suspend fun resolveNames(ids: Collection<String>): Result<Map<String, String>> = withContext(Dispatchers.IO) {
         val token = FrostAuthService.validToken() ?: return@withContext Result.success(emptyMap())
         val missing = ids.filter { it.isNotBlank() && !usersCache.containsKey(it) }.distinct()
         if (missing.isNotEmpty()) {
-            refreshUsersDirectory(token, force = false)
-            for (uid in missing) {
-                if (!usersCache.containsKey(uid)) {
-                    fetchSingleUserRecord(uid, token)?.let { rec -> usersCache[uid] = rec }
+            val now = System.currentTimeMillis()
+            for (chunk in missing.chunked(50)) {
+                val payload = buildJsonObject {
+                    put("uids", JsonArray(chunk.map(::JsonPrimitive)))
+                }.toString()
+                val resp = runSuspendCatching {
+                    PolyPlusClient.HTTP.post("${FrostFirebaseConfig.apiBase()}/api/users/batch") {
+                        header(HttpHeaders.Authorization, "Bearer $token")
+                        contentType(ContentType.Application.Json)
+                        setBody(payload)
+                    }
+                }.getOrNull()
+                if (resp != null && resp.status.isSuccess()) {
+                    val obj = runCatching {
+                        FrostFirebaseConfig.JSON.decodeFromString(JsonObject.serializer(), resp.bodyAsText())
+                    }.getOrNull()
+                    val usersMap = obj?.get("users") as? JsonObject
+                    if (usersMap != null) {
+                        val names = LinkedHashMap<String, String>()
+                        for ((uid, el) in usersMap.entries) {
+                            val u = el as? JsonObject ?: continue
+                            val rec = parseUserRecord(u, now, uid) ?: continue
+                            usersCache[rec.uid] = rec
+                            if (rec.displayName.isNotBlank()) names[rec.uid] = rec.displayName
+                        }
+                        if (names.isNotEmpty()) PlayerNamesRepository.seed(names)
+                    }
                 }
             }
         }
@@ -269,8 +282,9 @@ object FrostSocialService {
         if (cursor != null) return@withContext Result.success(CursorPage(emptyList(), null))
         val session = FrostAuthService.session ?: return@withContext Result.success(CursorPage(emptyList(), null))
         val token = FrostAuthService.validToken() ?: return@withContext Result.success(CursorPage(emptyList(), null))
-        refreshUsersDirectory(token, force = SocialOverlay.isShowing())
-        val relations = fetchRelations(session.uid, token).getOrElse { return@withContext Result.failure(it) }
+        val relations = fetchRelations(session.uid, token, force = SocialOverlay.isShowing()).getOrElse {
+            return@withContext Result.failure(it)
+        }
         val namesToSeed = LinkedHashMap<String, String>()
         val items = relations.filter { it.status == "accepted" }.mapNotNull { rel ->
             val fromMe = rel.fromUid == session.uid
@@ -330,77 +344,39 @@ object FrostSocialService {
     }
 
     suspend fun sendRequest(targetQueryOrUid: String): Result<FriendRequest?> = withContext(Dispatchers.IO) {
-        val session = FrostAuthService.session ?: return@withContext Result.failure(IllegalStateException("Sign in to Frost first."))
+        FrostAuthService.session ?: return@withContext Result.failure(IllegalStateException("Sign in to Frost first."))
         val token = FrostAuthService.validToken() ?: return@withContext Result.failure(IllegalStateException("Session expired."))
         val target = usersCache[targetQueryOrUid] ?: findUser(targetQueryOrUid).getOrNull()
             ?: return@withContext Result.failure(IllegalArgumentException("No Frost player found."))
-        val pairId = pairIdOf(session.uid, target.uid)
-        val now = System.currentTimeMillis()
-        val existingResp = runSuspendCatching {
-            PolyPlusClient.HTTP.get("${FrostFirebaseConfig.RTDB_BASE}/friendRequests/$pairId.json") {
-                parameter("auth", token)
-            }
-        }.getOrNull()
-        val existingObj = runCatching {
-            val txt = existingResp?.takeIf { it.status.isSuccess() }?.bodyAsText()?.trim().orEmpty()
-            if (txt.isEmpty() || txt == "null") null else FrostFirebaseConfig.JSON.decodeFromString(JsonObject.serializer(), txt)
-        }.getOrNull()
-        val status = existingObj?.get("status")?.jsonPrimitive?.content
-        if (status == "pending" && existingObj["toUid"]?.jsonPrimitive?.content == session.uid) {
-            val patch = buildJsonObject {
-                put("status", "accepted")
-                put("updatedAt", now)
-            }.toString()
-            val resp = PolyPlusClient.HTTP.request("${FrostFirebaseConfig.RTDB_BASE}/friendRequests/$pairId.json") {
-                method = HttpMethod.Patch
-                parameter("auth", token)
-                contentType(ContentType.Application.Json)
-                setBody(patch)
-            }
-            check(resp.status.isSuccess()) { "Accept failed (${resp.status})" }
-            invalidateRelationsCache()
-            return@withContext Result.success(null)
-        }
-        if (status == "accepted") return@withContext Result.success(null)
-
         val payload = buildJsonObject {
-            put("participants", JsonArray(listOf(JsonPrimitive(session.uid), JsonPrimitive(target.uid)).sortedBy { it.content }))
-            put("fromUid", session.uid)
-            put("fromName", session.displayName)
-            put("fromEmail", session.email)
-            put("fromCode", FrostAuthService.deriveFriendCode(session.uid))
-            put("toUid", target.uid)
+            put("targetUid", target.uid)
             put("toName", target.displayName)
             put("toEmail", target.email)
             put("toCode", target.friendCode)
-            put("status", "pending")
-            put("createdAt", now)
-            put("updatedAt", now)
         }.toString()
-        val putResp = PolyPlusClient.HTTP.put("${FrostFirebaseConfig.RTDB_BASE}/friendRequests/$pairId.json") {
-            parameter("auth", token)
+        val resp = PolyPlusClient.HTTP.post("${FrostFirebaseConfig.apiBase()}/api/friends/request") {
+            header(HttpHeaders.Authorization, "Bearer $token")
             contentType(ContentType.Application.Json)
             setBody(payload)
         }
-        check(putResp.status.isSuccess()) { "Friend request failed (${putResp.status})" }
+        check(resp.status.isSuccess()) { "Friend request failed (${resp.status})" }
         invalidateRelationsCache()
+        val root = runCatching { FrostFirebaseConfig.JSON.decodeFromString(JsonObject.serializer(), resp.bodyAsText()) }.getOrNull()
+        val rel = root?.get("relation") as? JsonObject
+        val relStatus = rel?.get("status")?.jsonPrimitive?.contentOrNull
+        if (relStatus == "accepted") return@withContext Result.success(null)
+        val pairId = rel?.get("id")?.jsonPrimitive?.contentOrNull ?: pairIdOf(FrostAuthService.uid.orEmpty(), target.uid)
+        val updatedAt = rel?.get("updatedAt")?.jsonPrimitive?.longOrNull ?: System.currentTimeMillis()
         val intId = stableIntId(pairId)
         requestPairsByIntId[intId] = pairId
-        Result.success(FriendRequest(intId, target.uid, Instant.ofEpochMilli(now).toString()))
+        Result.success(FriendRequest(intId, target.uid, Instant.ofEpochMilli(updatedAt.coerceAtLeast(1L)).toString()))
     }
 
     suspend fun acceptRequest(intId: Int): Result<Unit> = withContext(Dispatchers.IO) {
         val token = FrostAuthService.validToken() ?: return@withContext Result.failure(IllegalStateException("Not signed in."))
         val pairId = requestPairsByIntId[intId] ?: return@withContext Result.failure(IllegalArgumentException("Request not found"))
-        val patch = buildJsonObject {
-            put("status", "accepted")
-            put("updatedAt", System.currentTimeMillis())
-        }.toString()
-        val resp = PolyPlusClient.HTTP.request("${FrostFirebaseConfig.RTDB_BASE}/friendRequests/$pairId.json") {
-            method = HttpMethod.Patch
-            parameter("auth", token)
-            contentType(ContentType.Application.Json)
-            setBody(patch)
+        val resp = PolyPlusClient.HTTP.post("${FrostFirebaseConfig.apiBase()}/api/friends/${FrostFirebaseConfig.urlEncode(pairId)}/accept") {
+            header(HttpHeaders.Authorization, "Bearer $token")
         }
         check(resp.status.isSuccess()) { "Accept failed (${resp.status})" }
         invalidateRelationsCache()
@@ -410,19 +386,18 @@ object FrostSocialService {
     suspend fun declineOrRemoveByIntId(intId: Int): Result<Unit> = withContext(Dispatchers.IO) {
         val token = FrostAuthService.validToken() ?: return@withContext Result.failure(IllegalStateException("Not signed in."))
         val pairId = requestPairsByIntId[intId] ?: return@withContext Result.failure(IllegalArgumentException("Request not found"))
-        PolyPlusClient.HTTP.delete("${FrostFirebaseConfig.RTDB_BASE}/friendRequests/$pairId.json") {
-            parameter("auth", token)
+        PolyPlusClient.HTTP.delete("${FrostFirebaseConfig.apiBase()}/api/friends/${FrostFirebaseConfig.urlEncode(pairId)}") {
+            header(HttpHeaders.Authorization, "Bearer $token")
         }
         invalidateRelationsCache()
         Result.success(Unit)
     }
 
     suspend fun removeFriend(friendUid: String): Result<Unit> = withContext(Dispatchers.IO) {
-        val session = FrostAuthService.session ?: return@withContext Result.failure(IllegalStateException("Not signed in."))
+        FrostAuthService.session ?: return@withContext Result.failure(IllegalStateException("Not signed in."))
         val token = FrostAuthService.validToken() ?: return@withContext Result.failure(IllegalStateException("Not signed in."))
-        val pairId = pairIdOf(session.uid, friendUid)
-        PolyPlusClient.HTTP.delete("${FrostFirebaseConfig.RTDB_BASE}/friendRequests/$pairId.json") {
-            parameter("auth", token)
+        PolyPlusClient.HTTP.delete("${FrostFirebaseConfig.apiBase()}/api/friends/${FrostFirebaseConfig.urlEncode(friendUid)}") {
+            header(HttpHeaders.Authorization, "Bearer $token")
         }
         invalidateRelationsCache()
         Result.success(Unit)
@@ -448,76 +423,29 @@ object FrostSocialService {
         val session = FrostAuthService.session ?: return@withContext Result.success(CursorPage(emptyList(), null))
         val token = FrostAuthService.validToken() ?: return@withContext Result.success(CursorPage(emptyList(), null))
 
-        val indexResp = runSuspendCatching {
-            PolyPlusClient.HTTP.get("${FrostFirebaseConfig.RTDB_BASE}/frostUserChats/${session.uid}.json") {
-                parameter("auth", token)
+        val resp = runSuspendCatching {
+            PolyPlusClient.HTTP.get("${FrostFirebaseConfig.apiBase()}/api/chats") {
+                header(HttpHeaders.Authorization, "Bearer $token")
             }
         }.getOrElse {
-            LOGGER.debug("Failed to poll frostUserChats for {}: {}", session.uid, it.toString())
+            LOGGER.debug("Failed to poll Cloudflare chats for {}: {}", session.uid, it.toString())
             return@withContext Result.failure(it)
         }
-        if (!indexResp.status.isSuccess()) {
-            return@withContext Result.failure(IllegalStateException("RTDB frostUserChats returned ${indexResp.status}"))
+        if (!resp.status.isSuccess()) {
+            return@withContext Result.failure(IllegalStateException("Cloudflare chats returned ${resp.status}"))
         }
-        val indexText = indexResp.bodyAsText().trim()
-        val chatKeys = if (indexText == "null" || indexText.isEmpty()) {
-            LinkedHashSet()
-        } else {
-            val obj = runCatching { FrostFirebaseConfig.JSON.decodeFromString(JsonObject.serializer(), indexText) }.getOrNull()
-                ?: return@withContext Result.failure(IllegalStateException("Invalid frostUserChats JSON payload"))
-            obj.entries.mapNotNullTo(LinkedHashSet()) { (key, el) ->
-                if (el is JsonPrimitive && el.booleanOrNull == false) null else key
-            }
-        }
+        val root = runCatching {
+            FrostFirebaseConfig.JSON.decodeFromString(JsonObject.serializer(), resp.bodyAsText())
+        }.getOrNull() ?: return@withContext Result.failure(IllegalStateException("Invalid Cloudflare chats JSON payload"))
 
-        // Recover DM threads created directly under frostChats if frostUserChats wasn't indexed for any accepted friend yet.
-        val unindexedFriendKeys = cachedRelations
-            .filter { it.status == "accepted" && (it.fromUid == session.uid || it.toUid == session.uid) }
-            .map { if (it.fromUid == session.uid) it.toUid else it.fromUid }
-            .filter { peerUid ->
-                val dmKey = dmChatKey(session.uid, peerUid)
-                dmKey !in chatKeys && probedDmPeers.add(peerUid)
-            }
-            .map { dmChatKey(session.uid, it) }
-
-        val discoveredFromPeers = coroutineScope {
-            unindexedFriendKeys.map { dmKey ->
-                async {
-                    val metaObj = fetchChatMeta(dmKey, token)
-                    if (metaObj != null) {
-                        linkUserChat(session.uid, dmKey, token)
-                        dmKey to metaObj
-                    } else {
-                        null
-                    }
-                }
-            }.awaitAll().filterNotNull().toMap()
-        }
-
-        val allChatKeys = (chatKeys + discoveredFromPeers.keys).toList()
-        if (allChatKeys.isEmpty()) {
-            return@withContext Result.success(CursorPage(emptyList(), null))
-        }
-
-        val metaByChatKey = coroutineScope {
-            allChatKeys.map { chatKey ->
-                async {
-                    val obj = discoveredFromPeers[chatKey] ?: fetchChatMeta(chatKey, token)
-                    chatKey to obj
-                }
-            }.awaitAll().toMap()
-        }
-
+        val chatsArr = root["chats"] as? JsonArray ?: return@withContext Result.success(CursorPage(emptyList(), null))
         val now = System.currentTimeMillis()
         val summaries = mutableListOf<GroupSummary>()
         val unresolvedMemberIds = LinkedHashSet<String>()
-        for (chatKey in allChatKeys) {
-            val obj = metaByChatKey[chatKey]
-            if (obj == null) {
-                groupSummaryCache[chatKey]?.let { summaries += it }
-                continue
-            }
-            val summary = parseChatMetaSummary(chatKey, obj, session.uid, now)
+        for (el in chatsArr) {
+            val chatObj = el as? JsonObject ?: continue
+            val chatKey = chatObj["chatKey"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() } ?: continue
+            val summary = parseChatMetaSummary(chatKey, chatObj, session.uid, now)
             groupSummaryCache[chatKey] = summary
             summaries += summary
             for (member in summary.members) {
@@ -525,32 +453,11 @@ object FrostSocialService {
                     unresolvedMemberIds.add(member)
                 }
             }
-            val lastObj = obj["lastMessage"] as? JsonObject
-            val lastAt = lastObj?.get("sentAt")?.jsonPrimitive?.longOrNull ?: 0L
-            val lastExpired = lastObj != null && isMessageExpired(lastAt, now)
-            if (lastExpired || now - (lastChatPruneAt[chatKey] ?: 0L) >= PRUNE_SWEEP_INTERVAL_MS) {
-                lastChatPruneAt[chatKey] = now
-                PolyPlusClient.SCOPE.launch(Dispatchers.IO) {
-                    pruneExpiredMessagesForChat(chatKey, token, now, clearLastMessageIfExpired = lastExpired)
-                }
-            }
         }
         if (unresolvedMemberIds.isNotEmpty()) {
             resolveNames(unresolvedMemberIds)
         }
         Result.success(CursorPage(summaries, null))
-    }
-
-    private suspend fun fetchChatMeta(chatKey: String, token: String): JsonObject? {
-        val resp = runSuspendCatching {
-            PolyPlusClient.HTTP.get("${FrostFirebaseConfig.RTDB_BASE}/frostChats/$chatKey/meta.json") {
-                parameter("auth", token)
-            }
-        }.getOrNull() ?: return null
-        if (!resp.status.isSuccess()) return null
-        val txt = resp.bodyAsText().trim()
-        if (txt == "null" || txt.isEmpty()) return null
-        return runCatching { FrostFirebaseConfig.JSON.decodeFromString(JsonObject.serializer(), txt) }.getOrNull()
     }
 
     internal fun parseChatMetaSummary(
@@ -612,33 +519,18 @@ object FrostSocialService {
     suspend fun openDirectMessage(friendUid: String): Result<GroupSummary> = withContext(Dispatchers.IO) {
         val session = FrostAuthService.session ?: return@withContext Result.failure(IllegalStateException("Not signed in."))
         val token = FrostAuthService.validToken() ?: return@withContext Result.failure(IllegalStateException("Not signed in."))
-        val chatKey = dmChatKey(session.uid, friendUid)
-        val gid = stableIntId(chatKey)
-        val members = listOf(session.uid, friendUid).sorted()
-        chatKeyByGroupId[gid] = chatKey
-        groupIdByChatKey[chatKey] = gid
-        chatKindByKey[chatKey] = "dm"
-        chatMembersByKey[chatKey] = members
-
-        val existingObj = fetchChatMeta(chatKey, token)
-        if (existingObj == null) {
-            val membersObj = buildJsonObject { members.forEach { put(it, true) } }
-            val meta = buildJsonObject {
-                put("kind", "dm")
-                put("members", membersObj)
-                put("createdAt", System.currentTimeMillis())
-            }.toString()
-            val putResp = PolyPlusClient.HTTP.put("${FrostFirebaseConfig.RTDB_BASE}/frostChats/$chatKey/meta.json") {
-                parameter("auth", token)
-                contentType(ContentType.Application.Json)
-                setBody(meta)
-            }
-            check(putResp.status.isSuccess()) { "Failed to open chat (${putResp.status})" }
+        val resp = PolyPlusClient.HTTP.post("${FrostFirebaseConfig.apiBase()}/api/chats/dm") {
+            header(HttpHeaders.Authorization, "Bearer $token")
+            contentType(ContentType.Application.Json)
+            setBody(buildJsonObject { put("friendUid", friendUid) }.toString())
         }
-        linkUserChat(session.uid, chatKey, token)
-        linkUserChat(friendUid, chatKey, token)
-        val summary = existingObj?.let { parseChatMetaSummary(chatKey, it, session.uid) }
-            ?: GroupSummary(id = gid, kind = GroupKind.Dm, name = null, members = members)
+        check(resp.status.isSuccess()) { "Failed to open chat (${resp.status})" }
+        val root = runCatching { FrostFirebaseConfig.JSON.decodeFromString(JsonObject.serializer(), resp.bodyAsText()) }.getOrNull()
+        val chatObj = root?.get("chat") as? JsonObject
+        val chatKey = chatObj?.get("chatKey")?.jsonPrimitive?.contentOrNull ?: dmChatKey(session.uid, friendUid)
+        val gid = stableIntId(chatKey)
+        val summary = chatObj?.let { parseChatMetaSummary(chatKey, it, session.uid) }
+            ?: GroupSummary(id = gid, kind = GroupKind.Dm, name = null, members = listOf(session.uid, friendUid).sorted())
         groupSummaryCache[chatKey] = summary
         Result.success(summary)
     }
@@ -646,29 +538,27 @@ object FrostSocialService {
     suspend fun createGroup(name: String, members: List<String>): Result<GroupSummary> = withContext(Dispatchers.IO) {
         val session = FrostAuthService.session ?: return@withContext Result.failure(IllegalStateException("Not signed in."))
         val token = FrostAuthService.validToken() ?: return@withContext Result.failure(IllegalStateException("Not signed in."))
-        val allMembers = (listOf(session.uid) + members).distinct().sorted()
-        val chatKey = "grp_${UUID.randomUUID().toString().replace("-", "").take(12)}"
-        val gid = stableIntId(chatKey)
-        chatKeyByGroupId[gid] = chatKey
-        groupIdByChatKey[chatKey] = gid
-        chatKindByKey[chatKey] = "group"
-        chatMembersByKey[chatKey] = allMembers
-
-        val membersObj = buildJsonObject { allMembers.forEach { put(it, true) } }
-        val meta = buildJsonObject {
-            put("kind", "group")
+        val body = buildJsonObject {
             put("name", name)
-            put("members", membersObj)
-            put("createdAt", System.currentTimeMillis())
+            put("members", JsonArray((listOf(session.uid) + members).distinct().map(::JsonPrimitive)))
         }.toString()
-        val putResp = PolyPlusClient.HTTP.put("${FrostFirebaseConfig.RTDB_BASE}/frostChats/$chatKey/meta.json") {
-            parameter("auth", token)
+        val resp = PolyPlusClient.HTTP.post("${FrostFirebaseConfig.apiBase()}/api/chats/group") {
+            header(HttpHeaders.Authorization, "Bearer $token")
             contentType(ContentType.Application.Json)
-            setBody(meta)
+            setBody(body)
         }
-        check(putResp.status.isSuccess()) { "Failed to create group (${putResp.status})" }
-        allMembers.forEach { linkUserChat(it, chatKey, token) }
-        val summary = GroupSummary(id = gid, kind = GroupKind.Group, name = name, members = allMembers)
+        check(resp.status.isSuccess()) { "Failed to create group (${resp.status})" }
+        val root = runCatching { FrostFirebaseConfig.JSON.decodeFromString(JsonObject.serializer(), resp.bodyAsText()) }.getOrNull()
+        val chatObj = root?.get("chat") as? JsonObject
+        val chatKey = chatObj?.get("chatKey")?.jsonPrimitive?.contentOrNull
+            ?: "grp_${UUID.randomUUID().toString().replace("-", "").take(12)}"
+        val summary = chatObj?.let { parseChatMetaSummary(chatKey, it, session.uid) }
+            ?: GroupSummary(
+                id = stableIntId(chatKey),
+                kind = GroupKind.Group,
+                name = name,
+                members = (listOf(session.uid) + members).distinct().sorted(),
+            )
         groupSummaryCache[chatKey] = summary
         Result.success(summary)
     }
@@ -676,32 +566,25 @@ object FrostSocialService {
     suspend fun addMember(groupId: Int, memberUid: String): Result<Unit> = withContext(Dispatchers.IO) {
         val token = FrostAuthService.validToken() ?: return@withContext Result.failure(IllegalStateException("Not signed in."))
         val chatKey = chatKeyByGroupId[groupId] ?: return@withContext Result.failure(IllegalArgumentException("Unknown chat"))
-        val existingObj = fetchChatMeta(chatKey, token)
-        val current = existingObj?.let { parseMembersFromMeta(chatKey, it) } ?: chatMembersByKey[chatKey].orEmpty()
-        val next = (current + memberUid).distinct().sorted()
-        chatMembersByKey[chatKey] = next
-        val resp = PolyPlusClient.HTTP.put("${FrostFirebaseConfig.RTDB_BASE}/frostChats/$chatKey/meta/members/$memberUid.json") {
-            parameter("auth", token)
+        val resp = PolyPlusClient.HTTP.post("${FrostFirebaseConfig.apiBase()}/api/chats/${FrostFirebaseConfig.urlEncode(chatKey)}/members") {
+            header(HttpHeaders.Authorization, "Bearer $token")
             contentType(ContentType.Application.Json)
-            setBody("true")
+            setBody(buildJsonObject { put("memberUid", memberUid) }.toString())
         }
         check(resp.status.isSuccess()) { "Failed to add member (${resp.status})" }
-        linkUserChat(memberUid, chatKey, token)
+        chatMembersByKey[chatKey] = (chatMembersByKey[chatKey].orEmpty() + memberUid).distinct().sorted()
         Result.success(Unit)
     }
 
     suspend fun removeMember(groupId: Int, memberUid: String): Result<Unit> = withContext(Dispatchers.IO) {
         val token = FrostAuthService.validToken() ?: return@withContext Result.failure(IllegalStateException("Not signed in."))
         val chatKey = chatKeyByGroupId[groupId] ?: return@withContext Result.failure(IllegalArgumentException("Unknown chat"))
-        val existingObj = fetchChatMeta(chatKey, token)
-        val current = existingObj?.let { parseMembersFromMeta(chatKey, it) } ?: chatMembersByKey[chatKey].orEmpty()
-        chatMembersByKey[chatKey] = current.filterNot { it == memberUid }
-        PolyPlusClient.HTTP.delete("${FrostFirebaseConfig.RTDB_BASE}/frostChats/$chatKey/meta/members/$memberUid.json") {
-            parameter("auth", token)
+        PolyPlusClient.HTTP.delete(
+            "${FrostFirebaseConfig.apiBase()}/api/chats/${FrostFirebaseConfig.urlEncode(chatKey)}/members/${FrostFirebaseConfig.urlEncode(memberUid)}",
+        ) {
+            header(HttpHeaders.Authorization, "Bearer $token")
         }
-        PolyPlusClient.HTTP.delete("${FrostFirebaseConfig.RTDB_BASE}/frostUserChats/$memberUid/$chatKey.json") {
-            parameter("auth", token)
-        }
+        chatMembersByKey[chatKey] = chatMembersByKey[chatKey].orEmpty().filterNot { it == memberUid }
         Result.success(Unit)
     }
 
@@ -709,29 +592,18 @@ object FrostSocialService {
         val token = FrostAuthService.validToken() ?: return@withContext Result.success(emptyList())
         val chatKey = chatKeyByGroupId[groupId] ?: return@withContext Result.success(emptyList())
         val resp = runSuspendCatching {
-            PolyPlusClient.HTTP.get("${FrostFirebaseConfig.RTDB_BASE}/frostChats/$chatKey/messages.json") {
-                parameter("auth", token)
+            PolyPlusClient.HTTP.get("${FrostFirebaseConfig.apiBase()}/api/chats/${FrostFirebaseConfig.urlEncode(chatKey)}/messages?limit=50") {
+                header(HttpHeaders.Authorization, "Bearer $token")
             }
         }.getOrElse { return@withContext Result.failure(it) }
         if (!resp.status.isSuccess()) {
-            return@withContext Result.failure(IllegalStateException("RTDB messages returned ${resp.status}"))
+            return@withContext Result.failure(IllegalStateException("Cloudflare messages returned ${resp.status}"))
         }
-        val txt = resp.bodyAsText().trim()
-        if (txt == "null" || txt.isEmpty()) return@withContext Result.success(emptyList())
-        val obj = runCatching { FrostFirebaseConfig.JSON.decodeFromString(JsonObject.serializer(), txt) }.getOrElse {
-            return@withContext Result.failure(it)
-        }
-        val now = System.currentTimeMillis()
-        lastChatPruneAt[chatKey] = now
-        val expiredKeys = expiredMessageKeys(obj, now)
-        if (expiredKeys.isNotEmpty()) {
-            val totalEntries = obj.entries.count { it.value is JsonObject }
-            val allExpired = expiredKeys.size >= totalEntries
-            PolyPlusClient.SCOPE.launch(Dispatchers.IO) {
-                deleteExpiredMessagesInRtdb(chatKey, totalEntries, expiredKeys, token, clearLastMessage = allExpired)
-            }
-        }
-        Result.success(parseMessagesObject(groupId, obj, nowMs = now))
+        val obj = runCatching {
+            FrostFirebaseConfig.JSON.decodeFromString(JsonObject.serializer(), resp.bodyAsText())
+        }.getOrElse { return@withContext Result.failure(it) }
+        val arr = obj["messages"] as? JsonArray ?: return@withContext Result.success(emptyList())
+        Result.success(parseCloudflareMessagesPayload(groupId, arr, nowMs = System.currentTimeMillis()))
     }
 
     internal fun isMessageExpired(
@@ -785,102 +657,20 @@ object FrostSocialService {
             .map { it.third }
     }
 
-    private suspend fun pruneAllKnownChats(token: String, nowMs: Long) {
-        val keys = chatKeyByGroupId.values.toSet()
-        for (chatKey in keys) {
-            lastChatPruneAt[chatKey] = nowMs
-            pruneExpiredMessagesForChat(chatKey, token, nowMs, clearLastMessageIfExpired = true)
+    internal fun parseCloudflareMessagesPayload(
+        groupId: Int,
+        messages: JsonArray,
+        nowMs: Long = System.currentTimeMillis(),
+    ): List<GroupMessage> {
+        val parsed = messages.mapNotNull { el ->
+            val m = el as? JsonObject ?: return@mapNotNull null
+            val key = m["id"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+            val sentAtMs = m["sentAt"]?.jsonPrimitive?.longOrNull ?: 0L
+            if (isMessageExpired(sentAtMs, nowMs)) return@mapNotNull null
+            parseLegacyJsonMessage(groupId, key, m)
         }
-    }
-
-    private suspend fun pruneExpiredMessagesForChat(
-        chatKey: String,
-        token: String,
-        nowMs: Long,
-        clearLastMessageIfExpired: Boolean,
-    ) {
-        val resp = runSuspendCatching {
-            PolyPlusClient.HTTP.get("${FrostFirebaseConfig.RTDB_BASE}/frostChats/$chatKey/messages.json") {
-                parameter("auth", token)
-            }
-        }.getOrNull()
-        val txt = resp?.takeIf { it.status.isSuccess() }?.bodyAsText()?.trim().orEmpty()
-        val obj = if (txt.isEmpty() || txt == "null") {
-            null
-        } else {
-            runCatching { FrostFirebaseConfig.JSON.decodeFromString(JsonObject.serializer(), txt) }.getOrNull()
-        }
-        if (obj == null) {
-            if (clearLastMessageIfExpired) {
-                runSuspendCatching {
-                    PolyPlusClient.HTTP.delete("${FrostFirebaseConfig.RTDB_BASE}/frostChats/$chatKey/meta/lastMessage.json") {
-                        parameter("auth", token)
-                    }
-                }
-            }
-            return
-        }
-        val expiredKeys = expiredMessageKeys(obj, nowMs)
-        val totalEntries = obj.entries.count { it.value is JsonObject }
-        val allExpired = totalEntries > 0 && expiredKeys.size >= totalEntries
-        if (expiredKeys.isNotEmpty() || clearLastMessageIfExpired) {
-            deleteExpiredMessagesInRtdb(
-                chatKey = chatKey,
-                totalEntries = totalEntries,
-                expiredKeys = expiredKeys,
-                token = token,
-                clearLastMessage = clearLastMessageIfExpired || allExpired,
-            )
-        }
-    }
-
-    private suspend fun deleteExpiredMessagesInRtdb(
-        chatKey: String,
-        totalEntries: Int,
-        expiredKeys: List<String>,
-        token: String,
-        clearLastMessage: Boolean,
-    ) {
-        if (expiredKeys.isNotEmpty()) {
-            var bulkSucceeded = false
-            if (totalEntries > 0 && expiredKeys.size >= totalEntries) {
-                val resp = runSuspendCatching {
-                    PolyPlusClient.HTTP.delete("${FrostFirebaseConfig.RTDB_BASE}/frostChats/$chatKey/messages.json") {
-                        parameter("auth", token)
-                    }
-                }.getOrNull()
-                bulkSucceeded = resp?.status?.isSuccess() == true
-            } else {
-                val patchPayload = buildJsonObject {
-                    expiredKeys.forEach { put(it, JsonNull) }
-                }.toString()
-                val resp = runSuspendCatching {
-                    PolyPlusClient.HTTP.request("${FrostFirebaseConfig.RTDB_BASE}/frostChats/$chatKey/messages.json") {
-                        method = HttpMethod.Patch
-                        parameter("auth", token)
-                        contentType(ContentType.Application.Json)
-                        setBody(patchPayload)
-                    }
-                }.getOrNull()
-                bulkSucceeded = resp?.status?.isSuccess() == true
-            }
-            if (!bulkSucceeded) {
-                for (key in expiredKeys) {
-                    runSuspendCatching {
-                        PolyPlusClient.HTTP.delete("${FrostFirebaseConfig.RTDB_BASE}/frostChats/$chatKey/messages/$key.json") {
-                            parameter("auth", token)
-                        }
-                    }
-                }
-            }
-        }
-        if (clearLastMessage) {
-            runSuspendCatching {
-                PolyPlusClient.HTTP.delete("${FrostFirebaseConfig.RTDB_BASE}/frostChats/$chatKey/meta/lastMessage.json") {
-                    parameter("auth", token)
-                }
-            }
-        }
+        return parsed.sortedWith(compareBy<Triple<Long, String, GroupMessage>>({ it.first }, { it.second }))
+            .map { it.third }
     }
 
     private fun parseLegacyJsonMessage(groupId: Int, key: String, m: JsonObject): Triple<Long, String, GroupMessage>? {
@@ -962,9 +752,7 @@ object FrostSocialService {
         val chatKey = chatKeyByGroupId[groupId] ?: return@withContext Result.failure(IllegalArgumentException("Unknown chat"))
         val now = System.currentTimeMillis()
         val msgPayload = buildJsonObject {
-            put("sender", session.uid)
             put("content", content)
-            put("sentAt", now)
             if (sessionInvite != null) {
                 put("sessionInvite", buildJsonObject {
                     put("id", sessionInvite.id)
@@ -975,52 +763,28 @@ object FrostSocialService {
                 })
             }
         }.toString()
-        val postResp = PolyPlusClient.HTTP.post("${FrostFirebaseConfig.RTDB_BASE}/frostChats/$chatKey/messages.json") {
-            parameter("auth", token)
+        val postResp = PolyPlusClient.HTTP.post("${FrostFirebaseConfig.apiBase()}/api/chats/${FrostFirebaseConfig.urlEncode(chatKey)}/messages") {
+            header(HttpHeaders.Authorization, "Bearer $token")
             contentType(ContentType.Application.Json)
             setBody(msgPayload)
         }
         check(postResp.status.isSuccess()) { "Failed to send message (${postResp.status})" }
-        val msgKey = runCatching {
-            FrostFirebaseConfig.JSON.decodeFromString(JsonObject.serializer(), postResp.bodyAsText())["name"]?.jsonPrimitive?.content
-        }.getOrNull() ?: "${now}_${abs(content.hashCode())}"
-        val numId = stableMessageId(msgKey, now)
+        val root = runCatching {
+            FrostFirebaseConfig.JSON.decodeFromString(JsonObject.serializer(), postResp.bodyAsText())
+        }.getOrNull()
+        val msgObj = root?.get("message") as? JsonObject
+        val msgKey = msgObj?.get("id")?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
+            ?: "${now}_${abs(content.hashCode())}"
+        val sentAtMs = msgObj?.get("sentAt")?.jsonPrimitive?.longOrNull ?: now
+        val numId = stableMessageId(msgKey, sentAtMs)
         messageIdToKey["$groupId:$numId"] = msgKey
-
-        val knownMembers = chatMembersByKey[chatKey]?.takeIf { it.isNotEmpty() }
-            ?: if (chatKey.startsWith("dm__")) chatKey.removePrefix("dm__").split("__").filter { it.isNotBlank() }.sorted() else listOf(session.uid)
-        val kindStr = chatKindByKey[chatKey] ?: if (chatKey.startsWith("grp_")) "group" else "dm"
-        val membersObj = buildJsonObject { knownMembers.forEach { put(it, true) } }
-        val metaPatch = buildJsonObject {
-            put("kind", kindStr)
-            put("members", membersObj)
-            put("lastMessage", buildJsonObject {
-                put("sender", session.uid)
-                put("content", content)
-                put("sentAt", now)
-            })
-        }.toString()
-        PolyPlusClient.HTTP.request("${FrostFirebaseConfig.RTDB_BASE}/frostChats/$chatKey/meta.json") {
-            method = HttpMethod.Patch
-            parameter("auth", token)
-            contentType(ContentType.Application.Json)
-            setBody(metaPatch)
-        }
-        val readPatch = buildJsonObject { put(session.uid, now) }.toString()
-        PolyPlusClient.HTTP.request("${FrostFirebaseConfig.RTDB_BASE}/frostChats/$chatKey/meta/readAt.json") {
-            method = HttpMethod.Patch
-            parameter("auth", token)
-            contentType(ContentType.Application.Json)
-            setBody(readPatch)
-        }
-        knownMembers.forEach { memberUid -> linkUserChat(memberUid, chatKey, token) }
 
         Result.success(
             GroupMessage(
                 id = numId,
                 sender = session.uid,
                 content = content,
-                sentAt = Instant.ofEpochMilli(now).toString(),
+                sentAt = Instant.ofEpochMilli(sentAtMs).toString(),
                 editedAt = null,
                 sessionInvite = sessionInvite,
             ),
@@ -1035,14 +799,16 @@ object FrostSocialService {
         val now = System.currentTimeMillis()
         val patch = buildJsonObject {
             put("content", content)
-            put("editedAt", now)
         }.toString()
-        PolyPlusClient.HTTP.request("${FrostFirebaseConfig.RTDB_BASE}/frostChats/$chatKey/messages/$msgKey.json") {
+        val resp = PolyPlusClient.HTTP.request(
+            "${FrostFirebaseConfig.apiBase()}/api/chats/${FrostFirebaseConfig.urlEncode(chatKey)}/messages/${FrostFirebaseConfig.urlEncode(msgKey)}",
+        ) {
             method = HttpMethod.Patch
-            parameter("auth", token)
+            header(HttpHeaders.Authorization, "Bearer $token")
             contentType(ContentType.Application.Json)
             setBody(patch)
         }
+        check(resp.status.isSuccess()) { "Failed to edit message (${resp.status})" }
         Result.success(
             GroupMessage(
                 id = messageId,
@@ -1058,22 +824,20 @@ object FrostSocialService {
         val token = FrostAuthService.validToken() ?: return@withContext Result.failure(IllegalStateException("Not signed in."))
         val chatKey = chatKeyByGroupId[groupId] ?: return@withContext Result.failure(IllegalArgumentException("Unknown chat"))
         val msgKey = messageIdToKey["$groupId:$messageId"] ?: return@withContext Result.success(Unit)
-        PolyPlusClient.HTTP.delete("${FrostFirebaseConfig.RTDB_BASE}/frostChats/$chatKey/messages/$msgKey.json") {
-            parameter("auth", token)
+        PolyPlusClient.HTTP.delete(
+            "${FrostFirebaseConfig.apiBase()}/api/chats/${FrostFirebaseConfig.urlEncode(chatKey)}/messages/${FrostFirebaseConfig.urlEncode(msgKey)}",
+        ) {
+            header(HttpHeaders.Authorization, "Bearer $token")
         }
         Result.success(Unit)
     }
 
     suspend fun markRead(groupId: Int): Result<Unit> = withContext(Dispatchers.IO) {
-        val session = FrostAuthService.session ?: return@withContext Result.success(Unit)
+        FrostAuthService.session ?: return@withContext Result.success(Unit)
         val token = FrostAuthService.validToken() ?: return@withContext Result.success(Unit)
         val chatKey = chatKeyByGroupId[groupId] ?: return@withContext Result.success(Unit)
-        val readPatch = buildJsonObject { put(session.uid, System.currentTimeMillis()) }.toString()
-        PolyPlusClient.HTTP.request("${FrostFirebaseConfig.RTDB_BASE}/frostChats/$chatKey/meta/readAt.json") {
-            method = HttpMethod.Patch
-            parameter("auth", token)
-            contentType(ContentType.Application.Json)
-            setBody(readPatch)
+        PolyPlusClient.HTTP.post("${FrostFirebaseConfig.apiBase()}/api/chats/${FrostFirebaseConfig.urlEncode(chatKey)}/read") {
+            header(HttpHeaders.Authorization, "Bearer $token")
         }
         Result.success(Unit)
     }
@@ -1083,12 +847,11 @@ object FrostSocialService {
         val token = FrostAuthService.validToken() ?: return@withContext Result.failure(IllegalStateException("Not signed in."))
         runSuspendCatching {
             val payload = buildJsonObject {
+                put("online", true)
                 put("eosProductUserId", puid)
-                put("updatedAt", System.currentTimeMillis())
             }.toString()
-            val resp = PolyPlusClient.HTTP.request("${FrostFirebaseConfig.RTDB_BASE}/frostUsers/${session.uid}.json") {
-                method = HttpMethod.Patch
-                parameter("auth", token)
+            val resp = PolyPlusClient.HTTP.post("${FrostFirebaseConfig.apiBase()}/api/users/presence") {
+                header(HttpHeaders.Authorization, "Bearer $token")
                 contentType(ContentType.Application.Json)
                 setBody(payload)
             }
@@ -1108,17 +871,15 @@ object FrostSocialService {
         val session = FrostAuthService.session ?: return@withContext Result.failure(IllegalStateException("Sign in to Frost first."))
         val token = FrostAuthService.validToken() ?: return@withContext Result.failure(IllegalStateException("Frost session expired."))
         runSuspendCatching {
-            val roomId = "mc_${UUID.randomUUID().toString().replace("-", "").take(12)}"
             val now = System.currentTimeMillis()
             val cleanServerAddr = serverAddress?.trim()?.takeIf { it.isNotEmpty() }
             val cleanServerName = serverName?.trim()?.takeIf { it.isNotEmpty() }
             val roomTitle = cleanServerName ?: worldName?.trim()?.takeIf { it.isNotEmpty() } ?: "${session.displayName}'s world"
+            val roomIdCandidate = "mc_${UUID.randomUUID().toString().replace("-", "").take(12)}"
             val payload = buildJsonObject {
-                put("roomId", roomId)
+                put("roomId", roomIdCandidate)
                 put("name", roomTitle)
-                put("hostUid", session.uid)
-                put("hostName", session.displayName)
-                put("status", "open")
+                put("displayName", session.displayName)
                 put("maxPeers", 8)
                 eosProductUserId?.takeIf { it.isNotBlank() }?.let { put("eosProductUserId", it) }
                 eosSessionId?.takeIf { it.isNotBlank() }?.let { put("eosSessionId", it) }
@@ -1131,14 +892,16 @@ object FrostSocialService {
                     put("ready", true)
                     put("updatedAt", now)
                 })
-                put("updatedAt", now)
             }.toString()
-            val resp = PolyPlusClient.HTTP.put("${FrostFirebaseConfig.RTDB_BASE}/togetherRooms/$roomId.json") {
-                parameter("auth", token)
+            val resp = PolyPlusClient.HTTP.post("${FrostFirebaseConfig.apiBase()}/api/rooms") {
+                header(HttpHeaders.Authorization, "Bearer $token")
                 contentType(ContentType.Application.Json)
                 setBody(payload)
             }
-            check(resp.status.isSuccess()) { "Firebase togetherRooms write failed (${resp.status})" }
+            check(resp.status.isSuccess()) { "Cloudflare /api/rooms write failed (${resp.status})" }
+            val root = runCatching { FrostFirebaseConfig.JSON.decodeFromString(JsonObject.serializer(), resp.bodyAsText()) }.getOrNull()
+            val roomId = (root?.get("room") as? JsonObject)?.get("roomId")?.jsonPrimitive?.contentOrNull
+                ?: roomIdCandidate
             roomIdByInviteIntId[stableIntId(roomId)] = roomId
             hostedRooms[roomId] = HostedRoomMeta(roomId, roomTitle, eosProductUserId, eosSessionId, cleanServerAddr, cleanServerName)
             SessionResponse(
@@ -1162,11 +925,10 @@ object FrostSocialService {
             val payload = buildJsonObject {
                 put("eosSessionId", eosSessionId)
                 eosProductUserId?.takeIf { it.isNotBlank() }?.let { put("eosProductUserId", it) }
-                put("updatedAt", System.currentTimeMillis())
             }.toString()
-            val resp = PolyPlusClient.HTTP.request("${FrostFirebaseConfig.RTDB_BASE}/togetherRooms/$roomId.json") {
+            val resp = PolyPlusClient.HTTP.request("${FrostFirebaseConfig.apiBase()}/api/rooms/${FrostFirebaseConfig.urlEncode(roomId)}") {
                 method = HttpMethod.Patch
-                parameter("auth", token)
+                header(HttpHeaders.Authorization, "Bearer $token")
                 contentType(ContentType.Application.Json)
                 setBody(payload)
             }
@@ -1182,21 +944,8 @@ object FrostSocialService {
         hostedRooms.remove(roomId)
         val token = FrostAuthService.validToken() ?: return@withContext Result.success(Unit)
         runSuspendCatching {
-            val now = System.currentTimeMillis()
-            val payload = buildJsonObject {
-                put("status", "closed")
-                put("updatedAt", now)
-                put("hostedServer", buildJsonObject {
-                    put("active", false)
-                    put("ready", false)
-                    put("updatedAt", now)
-                })
-            }.toString()
-            PolyPlusClient.HTTP.request("${FrostFirebaseConfig.RTDB_BASE}/togetherRooms/$roomId.json") {
-                method = HttpMethod.Patch
-                parameter("auth", token)
-                contentType(ContentType.Application.Json)
-                setBody(payload)
+            PolyPlusClient.HTTP.post("${FrostFirebaseConfig.apiBase()}/api/rooms/${FrostFirebaseConfig.urlEncode(roomId)}/close") {
+                header(HttpHeaders.Authorization, "Bearer $token")
             }
             Unit
         }
@@ -1207,26 +956,12 @@ object FrostSocialService {
         val token = FrostAuthService.validToken() ?: return@withContext Result.failure(IllegalStateException("Frost session expired."))
         runSuspendCatching {
             val now = System.currentTimeMillis()
-            val invResp = PolyPlusClient.HTTP.put("${FrostFirebaseConfig.RTDB_BASE}/togetherRooms/$roomId/invitedUids/$friendUid.json") {
-                parameter("auth", token)
+            val invResp = PolyPlusClient.HTTP.post("${FrostFirebaseConfig.apiBase()}/api/rooms/${FrostFirebaseConfig.urlEncode(roomId)}/invite") {
+                header(HttpHeaders.Authorization, "Bearer $token")
                 contentType(ContentType.Application.Json)
-                setBody("true")
+                setBody(buildJsonObject { put("friendUid", friendUid) }.toString())
             }
             check(invResp.status.isSuccess()) { "Failed to invite friend (${invResp.status})" }
-            runSuspendCatching {
-                PolyPlusClient.HTTP.delete("${FrostFirebaseConfig.RTDB_BASE}/togetherRooms/$roomId/declinedUids/$friendUid.json") {
-                    parameter("auth", token)
-                }
-            }
-            runSuspendCatching {
-                val tsPatch = buildJsonObject { put("updatedAt", now) }.toString()
-                PolyPlusClient.HTTP.request("${FrostFirebaseConfig.RTDB_BASE}/togetherRooms/$roomId.json") {
-                    method = HttpMethod.Patch
-                    parameter("auth", token)
-                    contentType(ContentType.Application.Json)
-                    setBody(tsPatch)
-                }
-            }
             val meta = hostedRooms[roomId] ?: fetchRoomMeta(roomId, token)
             val inviteId = stableIntId(roomId)
             roomIdByInviteIntId[inviteId] = roomId
@@ -1266,26 +1001,16 @@ object FrostSocialService {
     }
 
     suspend fun respondTogetherInvite(invite: SessionInvite, newStatus: String): Result<Unit> = withContext(Dispatchers.IO) {
-        val session = FrostAuthService.session ?: return@withContext Result.failure(IllegalStateException("Not signed in."))
+        FrostAuthService.session ?: return@withContext Result.failure(IllegalStateException("Not signed in."))
         val token = FrostAuthService.validToken() ?: return@withContext Result.failure(IllegalStateException("Not signed in."))
         val roomId = roomIdByInviteIntId[invite.id] ?: invite.sessionId
         runSuspendCatching {
-            if (newStatus == "declined") {
-                PolyPlusClient.HTTP.put("${FrostFirebaseConfig.RTDB_BASE}/togetherRooms/$roomId/declinedUids/${session.uid}.json") {
-                    parameter("auth", token)
-                    contentType(ContentType.Application.Json)
-                    setBody("true")
-                }
-                PolyPlusClient.HTTP.delete("${FrostFirebaseConfig.RTDB_BASE}/togetherRooms/$roomId/invitedUids/${session.uid}.json") {
-                    parameter("auth", token)
-                }
-            } else {
-                PolyPlusClient.HTTP.put("${FrostFirebaseConfig.RTDB_BASE}/togetherRooms/$roomId/acceptedUids/${session.uid}.json") {
-                    parameter("auth", token)
-                    contentType(ContentType.Application.Json)
-                    setBody("true")
-                }
+            val resp = PolyPlusClient.HTTP.post("${FrostFirebaseConfig.apiBase()}/api/rooms/${FrostFirebaseConfig.urlEncode(roomId)}/respond") {
+                header(HttpHeaders.Authorization, "Bearer $token")
+                contentType(ContentType.Application.Json)
+                setBody(buildJsonObject { put("status", newStatus) }.toString())
             }
+            check(resp.status.isSuccess()) { "Failed to respond to room invite (${resp.status})" }
             updateInviteCardStatus(invite, newStatus, token)
             Unit
         }
@@ -1295,24 +1020,29 @@ object FrostSocialService {
         val myUid = FrostAuthService.uid ?: return
         val dmKey = dmChatKey(myUid, invite.sender)
         val msgResp = runSuspendCatching {
-            PolyPlusClient.HTTP.get("${FrostFirebaseConfig.RTDB_BASE}/frostChats/$dmKey/messages.json") {
-                parameter("auth", token)
+            PolyPlusClient.HTTP.get("${FrostFirebaseConfig.apiBase()}/api/chats/${FrostFirebaseConfig.urlEncode(dmKey)}/messages?limit=50") {
+                header(HttpHeaders.Authorization, "Bearer $token")
             }
         }.getOrNull() ?: return
         if (!msgResp.status.isSuccess()) return
-        val raw = msgResp.bodyAsText().trim()
-        if (raw == "null" || raw.isEmpty()) return
-        val obj = runCatching { FrostFirebaseConfig.JSON.decodeFromString(JsonObject.serializer(), raw) }.getOrNull() ?: return
-        for ((key, el) in obj.entries) {
-            val inv = (el as? JsonObject)?.get("sessionInvite") as? JsonObject ?: continue
-            val sid = inv["sessionId"]?.jsonPrimitive?.content ?: continue
+        val root = runCatching { FrostFirebaseConfig.JSON.decodeFromString(JsonObject.serializer(), msgResp.bodyAsText()) }.getOrNull() ?: return
+        val arr = root["messages"] as? JsonArray ?: return
+        for (el in arr) {
+            val m = el as? JsonObject ?: continue
+            val msgId = m["id"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() } ?: continue
+            val inv = m["sessionInvite"] as? JsonObject ?: continue
+            val sid = inv["sessionId"]?.jsonPrimitive?.contentOrNull ?: continue
             val invId = inv["id"]?.jsonPrimitive?.intOrNull ?: stableIntId(sid)
             if (sid == invite.sessionId || invId == invite.id) {
-                PolyPlusClient.HTTP.request("${FrostFirebaseConfig.RTDB_BASE}/frostChats/$dmKey/messages/$key/sessionInvite.json") {
-                    method = HttpMethod.Patch
-                    parameter("auth", token)
-                    contentType(ContentType.Application.Json)
-                    setBody(buildJsonObject { put("status", newStatus) }.toString())
+                runSuspendCatching {
+                    PolyPlusClient.HTTP.request(
+                        "${FrostFirebaseConfig.apiBase()}/api/chats/${FrostFirebaseConfig.urlEncode(dmKey)}/messages/${FrostFirebaseConfig.urlEncode(msgId)}/invite",
+                    ) {
+                        method = HttpMethod.Patch
+                        header(HttpHeaders.Authorization, "Bearer $token")
+                        contentType(ContentType.Application.Json)
+                        setBody(buildJsonObject { put("status", newStatus) }.toString())
+                    }
                 }
             }
         }
@@ -1320,23 +1050,22 @@ object FrostSocialService {
 
     private suspend fun fetchRoomMeta(roomId: String, token: String): HostedRoomMeta? {
         val resp = runSuspendCatching {
-            PolyPlusClient.HTTP.get("${FrostFirebaseConfig.RTDB_BASE}/togetherRooms/$roomId.json") {
-                parameter("auth", token)
+            PolyPlusClient.HTTP.get("${FrostFirebaseConfig.apiBase()}/api/rooms/${FrostFirebaseConfig.urlEncode(roomId)}") {
+                header(HttpHeaders.Authorization, "Bearer $token")
             }
         }.getOrNull() ?: return null
         if (!resp.status.isSuccess()) return null
-        val txt = resp.bodyAsText().trim()
-        if (txt == "null" || txt.isEmpty()) return null
-        val r = runCatching { FrostFirebaseConfig.JSON.decodeFromString(JsonObject.serializer(), txt) }.getOrNull() ?: return null
+        val root = runCatching { FrostFirebaseConfig.JSON.decodeFromString(JsonObject.serializer(), resp.bodyAsText()) }.getOrNull() ?: return null
+        val r = (root["room"] as? JsonObject) ?: root
         val hosted = r["hostedServer"] as? JsonObject
-        val serverAddress = hosted?.get("directAddress")?.jsonPrimitive?.content?.takeIf { it.isNotBlank() }
-        val serverName = hosted?.get("motd")?.jsonPrimitive?.content?.takeIf { it.isNotBlank() }
-            ?: r["name"]?.jsonPrimitive?.content?.takeIf { it.isNotBlank() }
+        val serverAddress = hosted?.get("directAddress")?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
+        val serverName = hosted?.get("motd")?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
+            ?: r["name"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
         return HostedRoomMeta(
             roomId = roomId,
-            name = r["name"]?.jsonPrimitive?.content ?: "World",
-            eosProductUserId = r["eosProductUserId"]?.jsonPrimitive?.content?.takeIf { it.isNotBlank() },
-            eosSessionId = r["eosSessionId"]?.jsonPrimitive?.content?.takeIf { it.isNotBlank() },
+            name = r["name"]?.jsonPrimitive?.contentOrNull ?: "World",
+            eosProductUserId = r["eosProductUserId"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() },
+            eosSessionId = r["eosSessionId"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() },
             serverAddress = serverAddress,
             serverName = serverName,
         )
@@ -1346,21 +1075,32 @@ object FrostSocialService {
         val session = FrostAuthService.session ?: return@withContext Result.success(emptyList())
         val token = FrostAuthService.validToken() ?: return@withContext Result.success(emptyList())
         val resp = runSuspendCatching {
-            PolyPlusClient.HTTP.get("${FrostFirebaseConfig.RTDB_BASE}/togetherRooms.json") {
-                parameter("auth", token)
+            PolyPlusClient.HTTP.get("${FrostFirebaseConfig.apiBase()}/api/rooms") {
+                header(HttpHeaders.Authorization, "Bearer $token")
             }
         }.getOrNull() ?: return@withContext Result.success(emptyList())
         if (!resp.status.isSuccess()) return@withContext Result.success(emptyList())
-        val txt = resp.bodyAsText().trim()
-        if (txt == "null" || txt.isEmpty()) return@withContext Result.success(emptyList())
-        val obj = runCatching { FrostFirebaseConfig.JSON.decodeFromString(JsonObject.serializer(), txt) }.getOrNull()
+        val root = runCatching { FrostFirebaseConfig.JSON.decodeFromString(JsonObject.serializer(), resp.bodyAsText()) }.getOrNull()
             ?: return@withContext Result.success(emptyList())
-        if (usersCache.isEmpty()) refreshUsersDirectory(token, force = false)
-        val invites = parseTogetherRooms(session.uid, obj, usersCache)
-        for ((roomId, el) in obj.entries) {
+        val arr = root["rooms"] as? JsonArray ?: return@withContext Result.success(emptyList())
+        val roomsMapObj = buildJsonObject {
+            for (el in arr) {
+                val r = el as? JsonObject ?: continue
+                val roomId = r["roomId"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() } ?: continue
+                put(roomId, r)
+            }
+        }
+        val missingHosts = arr.mapNotNull { (it as? JsonObject)?.get("hostUid")?.jsonPrimitive?.contentOrNull }
+            .filter { it.isNotBlank() && !usersCache.containsKey(it) }
+            .distinct()
+        if (missingHosts.isNotEmpty()) {
+            resolveNames(missingHosts)
+        }
+        val invites = parseTogetherRooms(session.uid, roomsMapObj, usersCache)
+        for ((roomId, el) in roomsMapObj.entries) {
             val r = el as? JsonObject ?: continue
-            val hostUid = r["hostUid"]?.jsonPrimitive?.content ?: continue
-            val hostName = r["hostName"]?.jsonPrimitive?.content?.takeIf { it.isNotBlank() }
+            val hostUid = r["hostUid"]?.jsonPrimitive?.contentOrNull ?: continue
+            val hostName = r["hostName"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
             if (hostName != null) PlayerNamesRepository.seed(mapOf(hostUid to hostName))
             roomIdByInviteIntId[stableIntId(roomId)] = roomId
         }
@@ -1415,111 +1155,57 @@ object FrostSocialService {
         return invites
     }
 
-    private suspend fun linkUserChat(uid: String, chatKey: String, token: String) {
-        if (uid.isBlank() || chatKey.isBlank()) return
-        runSuspendCatching {
-            PolyPlusClient.HTTP.put("${FrostFirebaseConfig.RTDB_BASE}/frostUserChats/$uid/$chatKey.json") {
-                parameter("auth", token)
-                contentType(ContentType.Application.Json)
-                setBody("true")
-            }
-        }
-    }
-
-    private suspend fun fetchSingleUserRecord(uid: String, token: String): FrostUserRecord? {
-        val resp = runSuspendCatching {
-            PolyPlusClient.HTTP.get("${FrostFirebaseConfig.RTDB_BASE}/frostUsers/$uid.json") {
-                parameter("auth", token)
-            }
-        }.getOrNull() ?: return null
-        if (!resp.status.isSuccess()) return null
-        val txt = resp.bodyAsText().trim()
-        if (txt == "null" || txt.isEmpty()) return null
-        val obj = runCatching { FrostFirebaseConfig.JSON.decodeFromString(JsonObject.serializer(), txt) }.getOrNull() ?: return null
-        val now = System.currentTimeMillis()
-        val displayName = obj["displayName"]?.jsonPrimitive?.content.orEmpty()
-        val lastSeen = obj["lastSeen"]?.jsonPrimitive?.longOrNull ?: 0L
-        val onlineRaw = obj["online"]?.jsonPrimitive?.booleanOrNull ?: false
-        val rec = FrostUserRecord(
-            uid = obj["uid"]?.jsonPrimitive?.content?.takeIf { it.isNotBlank() } ?: uid,
+    private fun parseUserRecord(u: JsonObject, nowMs: Long, fallbackUid: String = ""): FrostUserRecord? {
+        val resolvedUid = u["uid"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() } ?: fallbackUid
+        if (resolvedUid.isBlank()) return null
+        val displayName = u["displayName"]?.jsonPrimitive?.contentOrNull.orEmpty()
+        val lastSeen = u["lastSeen"]?.jsonPrimitive?.longOrNull ?: 0L
+        val onlineRaw = u["online"]?.jsonPrimitive?.booleanOrNull ?: false
+        return FrostUserRecord(
+            uid = resolvedUid,
             displayName = displayName,
-            email = obj["email"]?.jsonPrimitive?.content.orEmpty(),
-            friendCode = obj["friendCode"]?.jsonPrimitive?.content ?: FrostAuthService.deriveFriendCode(uid),
-            mcUsername = obj["mcUsername"]?.jsonPrimitive?.content,
-            mcUuid = obj["mcUuid"]?.jsonPrimitive?.content,
-            eosProductUserId = obj["eosProductUserId"]?.jsonPrimitive?.content?.takeIf { it.isNotBlank() },
-            online = isUserOnline(onlineRaw, lastSeen, now),
+            email = u["email"]?.jsonPrimitive?.contentOrNull.orEmpty(),
+            friendCode = u["friendCode"]?.jsonPrimitive?.contentOrNull ?: FrostAuthService.deriveFriendCode(resolvedUid),
+            mcUsername = u["mcUsername"]?.jsonPrimitive?.contentOrNull,
+            mcUuid = u["mcUuid"]?.jsonPrimitive?.contentOrNull,
+            eosProductUserId = u["eosProductUserId"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() },
+            online = isUserOnline(onlineRaw, lastSeen, nowMs),
             lastSeen = lastSeen,
         )
-        if (displayName.isNotBlank()) PlayerNamesRepository.seed(mapOf(uid to displayName))
-        return rec
     }
 
-    private suspend fun refreshUsersDirectory(token: String, force: Boolean = false) {
+    private suspend fun fetchRelations(myUid: String, token: String, force: Boolean = false): Result<List<ParsedRelation>> = relationsMutex.withLock {
         val now = System.currentTimeMillis()
-        if (!force && usersCache.isNotEmpty() && now - lastUsersRefreshAt < USERS_REFRESH_INTERVAL_MS) {
-            return
-        }
-        usersMutex.withLock {
-            val checkNow = System.currentTimeMillis()
-            if (!force && usersCache.isNotEmpty() && checkNow - lastUsersRefreshAt < USERS_REFRESH_INTERVAL_MS) {
-                return
-            }
-            val resp = runSuspendCatching {
-                PolyPlusClient.HTTP.get("${FrostFirebaseConfig.RTDB_BASE}/frostUsers.json") {
-                    parameter("auth", token)
-                }
-            }.getOrNull() ?: return
-            if (!resp.status.isSuccess()) return
-            val text = resp.bodyAsText().trim()
-            if (text == "null" || text.isEmpty()) return
-            val obj = runCatching { FrostFirebaseConfig.JSON.decodeFromString(JsonObject.serializer(), text) }.getOrNull() ?: return
-            lastUsersRefreshAt = checkNow
-            val names = LinkedHashMap<String, String>()
-            for ((uid, el) in obj.entries) {
-                val u = el as? JsonObject ?: continue
-                val resolvedUid = u["uid"]?.jsonPrimitive?.content?.takeIf { it.isNotBlank() } ?: uid
-                val displayName = u["displayName"]?.jsonPrimitive?.content.orEmpty()
-                val lastSeen = u["lastSeen"]?.jsonPrimitive?.longOrNull ?: 0L
-                val onlineRaw = u["online"]?.jsonPrimitive?.booleanOrNull ?: false
-                val record = FrostUserRecord(
-                    uid = resolvedUid,
-                    displayName = displayName,
-                    email = u["email"]?.jsonPrimitive?.content.orEmpty(),
-                    friendCode = u["friendCode"]?.jsonPrimitive?.content ?: FrostAuthService.deriveFriendCode(resolvedUid),
-                    mcUsername = u["mcUsername"]?.jsonPrimitive?.content,
-                    mcUuid = u["mcUuid"]?.jsonPrimitive?.content,
-                    eosProductUserId = u["eosProductUserId"]?.jsonPrimitive?.content?.takeIf { it.isNotBlank() },
-                    online = isUserOnline(onlineRaw, lastSeen, checkNow),
-                    lastSeen = lastSeen,
-                )
-                usersCache[resolvedUid] = record
-                if (displayName.isNotBlank()) names[resolvedUid] = displayName
-            }
-            if (names.isNotEmpty()) PlayerNamesRepository.seed(names)
-        }
-    }
-
-    private suspend fun fetchRelations(myUid: String, token: String): Result<List<ParsedRelation>> = relationsMutex.withLock {
-        val now = System.currentTimeMillis()
-        if (cachedRelationsUid == myUid && now - lastRelationsRefreshAt < RELATIONS_REFRESH_INTERVAL_MS) {
+        val ttl = if (SocialOverlay.isShowing()) OVERLAY_RELATIONS_REFRESH_MS else RELATIONS_REFRESH_INTERVAL_MS
+        if (!force && cachedRelationsUid == myUid && now - lastRelationsRefreshAt < ttl) {
             return@withLock Result.success(cachedRelations)
         }
         runSuspendCatching {
-            val resp = PolyPlusClient.HTTP.get("${FrostFirebaseConfig.RTDB_BASE}/friendRequests.json") {
-                parameter("auth", token)
+            val resp = PolyPlusClient.HTTP.get("${FrostFirebaseConfig.apiBase()}/api/friends") {
+                header(HttpHeaders.Authorization, "Bearer $token")
             }
-            check(resp.status.isSuccess()) { "RTDB friendRequests returned ${resp.status}" }
-            val text = resp.bodyAsText().trim()
-            val out = if (text == "null" || text.isEmpty()) {
-                emptyList()
-            } else {
-                val obj = FrostFirebaseConfig.JSON.decodeFromString(JsonObject.serializer(), text)
-                val list = mutableListOf<ParsedRelation>()
-                for ((pairId, el) in obj.entries) {
+            check(resp.status.isSuccess()) { "Cloudflare /api/friends returned ${resp.status}" }
+            val root = FrostFirebaseConfig.JSON.decodeFromString(JsonObject.serializer(), resp.bodyAsText())
+            val checkNow = System.currentTimeMillis()
+            val profilesObj = root["profiles"] as? JsonObject
+            if (profilesObj != null) {
+                val names = LinkedHashMap<String, String>()
+                for ((uid, el) in profilesObj.entries) {
+                    val u = el as? JsonObject ?: continue
+                    val rec = parseUserRecord(u, checkNow, uid) ?: continue
+                    usersCache[rec.uid] = rec
+                    if (rec.displayName.isNotBlank()) names[rec.uid] = rec.displayName
+                }
+                if (names.isNotEmpty()) PlayerNamesRepository.seed(names)
+            }
+            val relArr = root["relations"] as? JsonArray
+            val list = mutableListOf<ParsedRelation>()
+            if (relArr != null) {
+                for (el in relArr) {
                     val r = el as? JsonObject ?: continue
-                    val fromUid = r["fromUid"]?.jsonPrimitive?.content.orEmpty()
-                    val toUid = r["toUid"]?.jsonPrimitive?.content.orEmpty()
+                    val pairId = r["id"]?.jsonPrimitive?.contentOrNull ?: continue
+                    val fromUid = r["fromUid"]?.jsonPrimitive?.contentOrNull.orEmpty()
+                    val toUid = r["toUid"]?.jsonPrimitive?.contentOrNull.orEmpty()
                     if (fromUid != myUid && toUid != myUid) continue
                     val intId = stableIntId(pairId)
                     requestPairsByIntId[intId] = pairId
@@ -1527,23 +1213,22 @@ object FrostSocialService {
                         pairId = pairId,
                         intId = intId,
                         fromUid = fromUid,
-                        fromName = r["fromName"]?.jsonPrimitive?.content.orEmpty(),
-                        fromEmail = r["fromEmail"]?.jsonPrimitive?.content.orEmpty(),
-                        fromCode = r["fromCode"]?.jsonPrimitive?.content.orEmpty(),
+                        fromName = r["fromName"]?.jsonPrimitive?.contentOrNull.orEmpty(),
+                        fromEmail = r["fromEmail"]?.jsonPrimitive?.contentOrNull.orEmpty(),
+                        fromCode = r["fromCode"]?.jsonPrimitive?.contentOrNull.orEmpty(),
                         toUid = toUid,
-                        toName = r["toName"]?.jsonPrimitive?.content.orEmpty(),
-                        toEmail = r["toEmail"]?.jsonPrimitive?.content.orEmpty(),
-                        toCode = r["toCode"]?.jsonPrimitive?.content.orEmpty(),
-                        status = r["status"]?.jsonPrimitive?.content.orEmpty(),
+                        toName = r["toName"]?.jsonPrimitive?.contentOrNull.orEmpty(),
+                        toEmail = r["toEmail"]?.jsonPrimitive?.contentOrNull.orEmpty(),
+                        toCode = r["toCode"]?.jsonPrimitive?.contentOrNull.orEmpty(),
+                        status = r["status"]?.jsonPrimitive?.contentOrNull.orEmpty(),
                         updatedAt = r["updatedAt"]?.jsonPrimitive?.longOrNull ?: 0L,
                     )
                 }
-                list
             }
             cachedRelationsUid = myUid
-            cachedRelations = out
+            cachedRelations = list
             lastRelationsRefreshAt = System.currentTimeMillis()
-            out
+            list
         }
     }
 

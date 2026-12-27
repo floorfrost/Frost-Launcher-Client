@@ -500,16 +500,28 @@ internal class LobbyShell(private val screen: Screen, firstPage: LobbyPage, val 
     }
 
     fun forget(entry: ServerEntry) {
-        FeaturedServers.dismissMultiplayerByAddress(entry.data.ip)
-        servers.serverList.remove(entry.data)
-        servers.serverList.save()
-        PolyPlusRecentServers.setPinned(entry.data.name, entry.data.ip, false)
-        if (servers.saved.none { it.data !== entry.data && normalizeServerAddress(it.data.ip) == normalizeServerAddress(entry.data.ip) }) {
-            ServerFolders.forget(entry.data.ip)
+        when (entry.kind) {
+            ServerKind.FEATURED, ServerKind.SPONSORED -> {
+                entry.featured?.let { FeaturedServers.hidePartnerServer(it.id) }
+            }
+            ServerKind.UNSAVED -> {
+                PolyPlusRecentServers.removeRecent(entry.data.ip)
+                FeaturedServers.hidePartnerServerByAddress(entry.data.ip)
+            }
+            else -> {
+                servers.serverList.remove(entry.data)
+                servers.serverList.save()
+                PolyPlusRecentServers.removeRecent(entry.data.ip)
+                PolyPlusRecentServers.setPinned(entry.data.name, entry.data.ip, false)
+                FeaturedServers.hidePartnerServerByAddress(entry.data.ip)
+                if (servers.saved.none { it.data !== entry.data && normalizeServerAddress(it.data.ip) == normalizeServerAddress(entry.data.ip) }) {
+                    ServerFolders.forget(entry.data.ip)
+                }
+            }
         }
         selectedServer = null
         deleting = null
-        servers.rebuild()
+        servers.reload()
     }
 
     private companion object {

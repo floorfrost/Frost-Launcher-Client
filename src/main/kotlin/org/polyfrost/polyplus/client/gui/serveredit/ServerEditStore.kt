@@ -19,7 +19,7 @@ internal object ServerEditStore {
     }
 
     fun delete(server: ServerData, index: Int) {
-        FeaturedServers.dismissMultiplayerByAddress(server.ip)
+        FeaturedServers.hidePartnerServerByAddress(server.ip)
         val list = loadList()
         list.find(server, index)?.let(list::remove)
         list.save()

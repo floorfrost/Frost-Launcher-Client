@@ -265,4 +265,41 @@ class FeaturedServerCatalogTest {
         assertEquals("Dark SMP", activeFromFirestore[0].name)
         assertEquals("dark.mcwrite.net:20024", activeFromFirestore[0].address)
     }
+
+    @Test
+    fun `partner servers are dismissible and respect hidden timestamps across updates`() {
+        val launcherJson = """
+            {
+              "configured": true,
+              "updatedAt": 1700000000000,
+              "servers": [
+                {"id": "darksmp", "name": "Dark SMP", "host": "dark.mcwrite.net", "port": 20024, "enabled": true, "updatedAt": 1700000000000},
+                {"id": "hunter-mc", "name": "Hunter Mc", "host": "play.huntermc.online", "port": 25565, "enabled": true, "updatedAt": 1700000000000}
+              ]
+            }
+        """.trimIndent()
+        val payload = PartnerServersCodec.decodeLauncherJson(launcherJson)!!
+        val initial = PartnerServersCodec.toFeaturedServers(payload)
+        assertEquals(2, initial.size)
+        assertTrue(initial.all { it.featured?.dismissibleInServerList == true })
+
+        val hidden = mapOf("darksmp" to 1700000000000L)
+        val filtered = PartnerServersCodec.toFeaturedServers(payload, hidden)
+        assertEquals(listOf("hunter-mc"), filtered.map { it.id })
+
+        val readdedPayload = PartnerServersCodec.decodeLauncherJson(
+            """
+            {
+              "configured": true,
+              "updatedAt": 1700000005000,
+              "servers": [
+                {"id": "darksmp", "name": "Dark SMP", "host": "dark.mcwrite.net", "port": 20024, "enabled": true, "updatedAt": 1700000005000},
+                {"id": "hunter-mc", "name": "Hunter Mc", "host": "play.huntermc.online", "port": 25565, "enabled": true, "updatedAt": 1700000000000}
+              ]
+            }
+            """.trimIndent(),
+        )!!
+        val restored = PartnerServersCodec.toFeaturedServers(readdedPayload, hidden)
+        assertEquals(listOf("darksmp", "hunter-mc"), restored.map { it.id })
+    }
 }

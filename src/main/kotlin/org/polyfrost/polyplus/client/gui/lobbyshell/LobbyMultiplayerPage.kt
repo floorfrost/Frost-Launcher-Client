@@ -592,7 +592,7 @@ private fun ServerCard(lobby: LobbyShell, entry: ServerEntry, canReorder: Boolea
         ) {
             ServerIcon(data, revision, SERVER_CARD_ICON)
             Box(Modifier.weight(1f)) { ServerText(entry, revision, servers.isPinned(data)) }
-            FeaturedDismissButton(entry)
+            FeaturedDismissButton(entry, onDelete)
             ServerMoreMenu(lobby, entry, canReorder, onDelete, vertical = false)
         }
     }
@@ -724,14 +724,28 @@ internal fun serverActions(
             ServerAction(MenuAction("Edit", { lobby.editServer(entry) }, icon = SOCIAL_ASSETS + "edit-02.svg")),
             onDelete?.let { delete -> ServerAction(MenuAction("Delete", { delete(entry) }, icon = LobbyIcons.TRASH, danger = true, dangerColor = KitDangerColor)) },
         )
-        ServerKind.UNSAVED -> listOf(save, pin)
+        ServerKind.UNSAVED -> listOfNotNull(
+            save,
+            pin,
+            onDelete?.let { delete -> ServerAction(MenuAction("Delete", { delete(entry) }, icon = LobbyIcons.TRASH, danger = true, dangerColor = KitDangerColor)) },
+        )
         ServerKind.FEATURED -> {
             val key = entry.featured?.dismissalKey?.takeIf(FeaturedServers::isMultiplayerDismissible)
-            listOfNotNull(save, pin, key?.let { ServerAction(MenuAction("Dismiss", { FeaturedServers.dismissMultiplayer(it) }, icon = LobbyIcons.CLOSE)) })
+            listOfNotNull(
+                save,
+                pin,
+                onDelete?.let { delete -> ServerAction(MenuAction("Delete", { delete(entry) }, icon = LobbyIcons.TRASH, danger = true, dangerColor = KitDangerColor)) }
+                    ?: key?.let { ServerAction(MenuAction("Dismiss", { FeaturedServers.dismissMultiplayer(it) }, icon = LobbyIcons.CLOSE)) },
+            )
         }
         ServerKind.SPONSORED -> {
             val key = entry.featured?.takeIf(FeaturedServers::isMultiplayerRestorable)?.dismissalKey
-            listOfNotNull(save, pin, key?.let { ServerAction(MenuAction("Restore", { FeaturedServers.restoreMultiplayer(it) })) })
+            listOfNotNull(
+                save,
+                pin,
+                key?.let { ServerAction(MenuAction("Restore", { FeaturedServers.restoreMultiplayer(it) })) },
+                onDelete?.let { delete -> ServerAction(MenuAction("Delete", { delete(entry) }, icon = LobbyIcons.TRASH, danger = true, dangerColor = KitDangerColor)) },
+            )
         }
         ServerKind.LAN -> emptyList()
     }
