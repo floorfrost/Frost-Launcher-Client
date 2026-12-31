@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.7.23] - 2026-12-31
+
+### Added
+- Added Minecraft `26.4.1` Fabric (`0.20.1`, Fabric API `0.170.1+26.4.1`) build target, CI matrix entry, and `frost-client-manifest.json` bundle
+- Added Frost Map (minimap HUD, full-screen world map, per-world and per-dimension waypoints, 3D world beacons, and `F+G` / `F+H` / `F+J` keybinds) across all `> 1.8.9` versions (`FrostMapController`, `FrostMapTiles`, `FrostMapScreens`, `FrostMinimapHud`, `FrostWaypointStorage`)
+- Added dedicated **Frost Mods** page (`FrostModsIntegration`) and renamed the default mods list to **Installed Mods** while keeping built-in Frost Client configs separate (`MixinConfigRegistry`, `MixinOneConfigPageTitle`)
+
+### Changed
+- Rebranded bridged OneConfig/FrostConfig keybind category titles (`FrostBranding.rebrandKeybindCategory`, `MixinMinecraftKeybindBridge`, `MixinMinecraftKeybindProvider`, `MixinMinecraftKeybindRegistrar`)
+
 ## [2.7.22] - 2026-12-27
 
 ### Changed

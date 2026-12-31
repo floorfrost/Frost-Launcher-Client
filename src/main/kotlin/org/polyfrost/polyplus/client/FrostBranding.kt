@@ -55,6 +55,16 @@ object FrostBranding {
         return result
     }
 
+    @JvmStatic
+    fun rebrandKeybindCategory(category: String?): String? {
+        if (category.isNullOrBlank()) return category
+        var result = rebrandText(category) ?: return category
+        if (result == "FrostConfig (FrostConfig)" || result == "Frost Launcher (FrostConfig)") {
+            result = result.removeSuffix(" (FrostConfig)") + " (Config)"
+        }
+        return result
+    }
+
     private fun containsLegacyBrand(text: String): Boolean =
         TEXT_REPLACEMENTS.any { (token, _) -> text.contains(token) }
 

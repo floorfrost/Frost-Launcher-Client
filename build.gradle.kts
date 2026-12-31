@@ -454,11 +454,13 @@ dependencies {
 
     compileOnly("com.nikoverflow:exploit-preventer-api:1.0.0")
 
-    modImplementation("org.polyfrost.oneconfig:$mcVersion-$loader:$oneconfigVersion") {
+    val oneconfigMcVersion = optionalProperty("deps.oneconfig_mc") ?: mcVersion
+    modImplementation("org.polyfrost.oneconfig:$oneconfigMcVersion-$loader:$oneconfigVersion") {
         // Loom strips the nested Kotlin jars from a remapped copy, so the plain copy above must stay the only candidate
         exclude(group = "net.fabricmc", module = "fabric-language-kotlin")
     }
-    modImplementation("org.polyfrost:polycompose-$mcVersion-$loader:$polycomposeVersion") {
+    val polycomposeMcVersion = optionalProperty("deps.polycompose_mc") ?: mcVersion
+    modImplementation("org.polyfrost:polycompose-$polycomposeMcVersion-$loader:$polycomposeVersion") {
         exclude(group = "net.fabricmc", module = "fabric-language-kotlin")
     }
 

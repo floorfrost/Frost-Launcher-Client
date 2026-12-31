@@ -7,6 +7,7 @@ import net.minecraft.client.Minecraft
 import net.minecraft.network.chat.Component
 import net.minecraft.network.chat.ComponentSerialization
 import net.minecraft.world.phys.Vec3
+import org.polyfrost.polyplus.client.map.FrostMapOverlayRenderer
 import org.polyfrost.polyplus.server.TextComponents
 import org.polyfrost.polyplus.server.apollo.StaffMod
 import java.util.concurrent.ConcurrentHashMap
@@ -56,6 +57,7 @@ object ApolloOverlayRenderer {
         }
         val view = View.capture(mc)
         ApolloMarkerRenderer.render(graphics, view.partialTick)
+        FrostMapOverlayRenderer.render(graphics, view.partialTick)
         if (!ApolloStaffMods.isEnabled(StaffMod.Mod.NAMETAGS)) return
         val firstPerson = mc.options.cameraType.isFirstPerson
         for (player in level.players()) {

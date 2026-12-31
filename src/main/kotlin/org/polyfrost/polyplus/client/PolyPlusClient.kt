@@ -85,7 +85,10 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.Json
+import org.polyfrost.polyplus.client.gui.FrostModsIntegration
 import org.polyfrost.polyplus.client.gui.PolyPlusOneConfigIntegration
+//? if > 1.8.9
+import org.polyfrost.polyplus.client.map.FrostMapController
 import org.polyfrost.polyplus.client.gui.registerPolyPlusPixelIcons
 import org.polyfrost.polyplus.client.gui.screens.settings.OneClientSettingsPages
 import org.polyfrost.polyplus.client.gui.screens.settings.ArgentumSettingsPages
@@ -206,6 +209,9 @@ object PolyPlusClient {
         step("new profile defaults") { NewProfileDefaults.initialize() }
         step("pixel icons") { registerPolyPlusPixelIcons() }
         step("oneconfig ui") { PolyPlusOneConfigIntegration.register() }
+        step("frost mods") { FrostModsIntegration.register() }
+        //? if > 1.8.9
+        step("frost map") { FrostMapController.initialize() }
         step("sodium settings") { SodiumSettingsPages.register() }
         step("argentum settings") { ArgentumSettingsPages.register() }
         step("oneclient settings") { OneClientSettingsPages.register() }
